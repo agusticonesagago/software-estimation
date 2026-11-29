@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import AsyncIterator
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,8 +16,13 @@ os.environ.setdefault("LLM_PROVIDER", "openai")
 os.environ.setdefault("LLM_MODEL", "gpt-4o-mini")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("LOG_LEVEL", "INFO")
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql+asyncpg://estimator:estimator@localhost:5432/estimator",
+)
 
 from app.config import get_settings  # noqa: E402
+from app.db.session import get_session  # noqa: E402
 from app.main import app  # noqa: E402
 from app.schemas.estimation import MIN_DESCRIPTION_LENGTH  # noqa: E402
 from app.services.sessions import session_store  # noqa: E402
@@ -32,6 +38,27 @@ def _clear_settings_cache() -> None:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _override_db_session() -> None:
+    """Avoid real Postgres connections in unit/integration tests.
+
+    :return: None.
+    :raises: Does not raise under normal operation.
+    """
+
+    async def _fake_session() -> AsyncIterator[AsyncMock]:
+        """Yield a mock async SQLAlchemy session.
+
+        :return: Async iterator yielding ``AsyncMock``.
+        :raises: Does not raise under normal operation.
+        """
+        yield AsyncMock()
+
+    app.dependency_overrides[get_session] = _fake_session
+    yield
+    app.dependency_overrides.pop(get_session, None)
 
 
 @pytest.fixture(autouse=True)

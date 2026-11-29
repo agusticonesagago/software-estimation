@@ -1,8 +1,9 @@
-"""Pydantic models for the budget embedding ingest pipeline."""
+"""Pydantic models for the budget embedding ingest and search pipeline."""
 
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +30,7 @@ class ComplexityLevel(StrEnum):
 
 
 EMBEDDING_DIMENSIONS = 1536
+CHUNK_TYPE_BUDGET_COMPONENT = "budget_component"
 
 
 class ClientMetadata(BaseModel):
@@ -232,84 +234,163 @@ class EmbeddedChunk(Chunk):
 
 
 class IngestRequest(BaseModel):
-    """HTTP body for ``POST /embeddings/ingest``."""
+    """HTTP body for ``POST /embeddings/ingest`` (persist to Postgres)."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
                 {
-                    "budgets": [
-                        {
-                            "budget_id": "BUD-2024-014",
-                            "client_metadata": {
-                                "name": "FintechCorp",
-                                "sector": "finance",
-                                "country": "ES",
-                            },
-                            "project_summary": (
-                                "Mobile banking API with OAuth 2.0 and PSD2"
-                            ),
-                            "main_technology": "ruby_on_rails",
-                            "year": 2024,
-                            "total_estimated_hours": 120,
-                            "components": [
-                                {
-                                    "component_id": "AUTH-001",
-                                    "name": "OAuth 2.0 authentication backend",
-                                    "description": (
-                                        "OAuth 2.0 flows with JWT session management."
-                                    ),
-                                    "tech_stack": [
-                                        "ruby_on_rails",
-                                        "postgresql",
-                                        "redis",
-                                    ],
-                                    "estimated_hours": 120,
-                                    "complexity": "high",
-                                    "dependencies": [],
-                                }
-                            ],
-                        }
-                    ]
+                    "source_path": "data/budgets/budget_2024_q1_fintech.json",
+                    "document_type": "historical_budget",
+                    "content": {
+                        "budget_id": "BUD-2024-014",
+                        "client_metadata": {
+                            "name": "FintechCorp",
+                            "sector": "finance",
+                            "country": "ES",
+                        },
+                        "project_summary": (
+                            "Mobile banking API with OAuth 2.0 and PSD2"
+                        ),
+                        "main_technology": "ruby_on_rails",
+                        "year": 2024,
+                        "total_estimated_hours": 120,
+                        "components": [
+                            {
+                                "component_id": "AUTH-001",
+                                "name": "OAuth 2.0 authentication backend",
+                                "description": (
+                                    "OAuth 2.0 flows with JWT session management."
+                                ),
+                                "tech_stack": [
+                                    "ruby_on_rails",
+                                    "postgresql",
+                                    "redis",
+                                ],
+                                "estimated_hours": 120,
+                                "complexity": "high",
+                                "dependencies": [],
+                            }
+                        ],
+                    },
                 }
             ]
         }
     )
 
-    budgets: list[Budget] = Field(
+    source_path: str = Field(
         ...,
         min_length=1,
-        description="Historical budgets to chunk and embed.",
+        max_length=1024,
+        description="Stable logical path / key for this document (idempotency key).",
+        examples=["data/budgets/budget_2024_q1_fintech.json"],
     )
-
-
-class IngestStats(BaseModel):
-    """Aggregated ingest statistics returned with the embedded chunks."""
-
-    total_budgets: int = Field(..., ge=0, description="Number of budgets ingested.")
-    total_chunks: int = Field(..., ge=0, description="Number of chunks produced.")
-    total_tokens: int = Field(
+    document_type: str = Field(
         ...,
-        ge=0,
-        description="Sum of chunk ``token_count`` values sent to the embedder.",
+        min_length=1,
+        max_length=50,
+        description="Document type label stored on the ``documents`` row.",
+        examples=["historical_budget"],
     )
-    estimated_cost_usd: float = Field(
+    content: Budget = Field(
         ...,
-        ge=0.0,
-        description="Estimated USD cost using ``text-embedding-3-small`` list price.",
+        description="Full normalised budget JSON to chunk and embed.",
     )
 
 
 class IngestResponse(BaseModel):
-    """HTTP response for ``POST /embeddings/ingest``."""
+    """HTTP response for a successful persisted ingest."""
 
-    chunks: list[EmbeddedChunk] = Field(
+    document_id: int = Field(..., description="Primary key of the ``documents`` row.")
+    chunks_created: int = Field(
         ...,
-        description="Vectorised chunks ready for later persistence / retrieval.",
+        ge=0,
+        description="Number of ``chunks`` rows inserted for this document.",
     )
-    stats: IngestStats = Field(
+    embedding_dimension: int = Field(
         ...,
-        description="Aggregate counts and estimated embedding cost.",
+        description="Embedding width (1536 for ``text-embedding-3-small``).",
+        examples=[1536],
+    )
+    ingestion_time_ms: float = Field(
+        ...,
+        ge=0.0,
+        description="Wall-clock duration of the ingest handler in milliseconds.",
+    )
+
+
+class DuplicateIngestResponse(BaseModel):
+    """409 body when ``source_path`` was already ingested."""
+
+    detail: str = Field(
+        ...,
+        description="Human-readable conflict message.",
+        examples=["Document already ingested"],
+    )
+    document_id: int = Field(
+        ...,
+        description="Existing document primary key for this ``source_path``.",
+    )
+
+
+class SearchRequest(BaseModel):
+    """HTTP body for ``POST /search``."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "query": "REST API with OAuth authentication for fintech sector",
+                    "k": 5,
+                }
+            ]
+        }
+    )
+
+    query: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Natural-language search query to embed and compare.",
+    )
+    k: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        description="Number of nearest chunks to return.",
+    )
+
+
+class SearchHit(BaseModel):
+    """One nearest-neighbour chunk in a search response."""
+
+    chunk_id: int = Field(..., description="Primary key of the ``chunks`` row.")
+    document_id: int = Field(..., description="Parent document primary key.")
+    chunk_type: str = Field(..., description="Chunk type label.")
+    content: str = Field(..., description="Stored chunk text.")
+    distance: float = Field(
+        ...,
+        description="Cosine distance to the query embedding (lower is closer).",
+    )
+    metadata: dict[str, Any] = Field(
+        ...,
+        description="JSONB metadata stored with the chunk.",
+    )
+
+
+class SearchResponse(BaseModel):
+    """HTTP response for ``POST /search``."""
+
+    query: str = Field(..., description="Echo of the search query.")
+    k: int = Field(..., description="Requested neighbour count.")
+    search_time_ms: float = Field(
+        ...,
+        ge=0.0,
+        description="Wall-clock search duration in milliseconds.",
+    )
+    results: list[SearchHit] = Field(
+        ...,
+        description="Nearest chunks ordered by ascending cosine distance.",
     )
 
 

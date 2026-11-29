@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     app_env: str = "development"
     log_level: str = "DEBUG"
+    database_url: str = Field(
+        default="postgresql+asyncpg://estimator:estimator@localhost:5432/estimator",
+        description=(
+            "Async SQLAlchemy URL for Postgres + pgvector "
+            "(env: DATABASE_URL)."
+        ),
+    )
     session_max_turns: int = Field(
         default=6,
         ge=1,

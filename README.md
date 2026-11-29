@@ -153,45 +153,89 @@ Example response shape:
 }
 ```
 
-## Embeddings ingest (session 07)
+## Embeddings + pgvector (sessions 07–08)
 
-Structural chunking of historical budgets + OpenAI `text-embedding-3-small`.
-Vectors are returned in memory (no pgvector yet).
+Structural chunking of historical budgets + OpenAI `text-embedding-3-small`,
+persisted in Postgres with the `pgvector` extension. Semantic search uses
+**cosine distance** over stored chunk embeddings (sequential scan; no HNSW/IVFFlat
+index yet — intentional baseline for the live session).
 
-### Endpoint
+### Postgres
 
 ```bash
-# Sample body: data/budgets_sample.json wrapped as {"budgets": [...]}
+docker compose up -d postgres
+docker compose exec postgres psql -U estimator -d estimator -c "SELECT version();"
+docker compose run --rm api alembic upgrade head
+```
+
+Compose service names in this repo: `postgres`, `api` (not `ai_service`).
+`DATABASE_URL` defaults to `postgresql+asyncpg://estimator:estimator@localhost:5432/estimator`
+and is overridden to host `postgres` inside Compose.
+
+### Ingest (`POST /embeddings/ingest`)
+
+Persists one budget per request (`source_path` is the idempotency key):
+
+```bash
 curl -X POST http://localhost:8080/embeddings/ingest \
   -H "Content-Type: application/json" \
-  -d "{\"budgets\": $(cat data/budgets_sample.json)}"
+  -d "{
+    \"source_path\": \"data/budgets_sample.json#BUD-2024-001\",
+    \"document_type\": \"historical_budget\",
+    \"content\": $(jq '.[0]' data/budgets_sample.json)
+  }"
 ```
 
-Or open Swagger at [http://localhost:8080/docs](http://localhost:8080/docs)
-and try **POST /embeddings/ingest**.
+Duplicate `source_path` → **409** `{ "detail": "Document already ingested", "document_id": … }`.
 
-Requires `OPENAI_API_KEY` in `.env`.
-
-### Cosine similarity CLI (`scripts/compare.py`)
-
-Outside the container (loads `.env` via `python-dotenv`):
+Bulk helper:
 
 ```bash
-uv run python scripts/compare.py \
-  --text-a "OAuth 2.0 authentication backend for fintech" \
-  --text-b "JWT-based authorization service for banking app"
+uv run python scripts/ingest_budgets_sample.py
+# or: docker compose exec api python scripts/ingest_budgets_sample.py
 ```
 
-Inside Docker Compose (service name is `api` in this repo):
+### Search (`POST /search`)
 
 ```bash
-docker compose exec api python scripts/compare.py \
-  --text-a "OAuth 2.0 authentication backend for fintech" \
-  --text-b "JWT-based authorization service for banking app"
+curl -X POST http://localhost:8080/search \
+  -H "Content-Type: application/json" \
+  -d '{"query":"REST API with OAuth authentication for fintech sector","k":5}'
 ```
 
-Sanity-check results for three fixed text pairs live in
-`app/embedding_pipeline/SANITY_CHECK.md`.
+### Query examples CLI
+
+```bash
+uv run python scripts/query_examples.py --base-url http://localhost:8080
+docker compose exec api python scripts/query_examples.py --base-url http://api:8000
+```
+
+Captured terminal output: `output_examples.txt`.
+Pairwise cosine CLI from session 07 remains at `scripts/compare.py`.
+
+### Schema decisions (why this design)
+
+1. **Two tables (`documents` + `chunks`), not one.** One budget yields N chunks.
+   Keeping document-level fields on every chunk row would duplicate data and lose
+   a clean delete boundary. With `ON DELETE CASCADE`, removing a document removes
+   all of its chunks.
+
+2. **`metadata` as JSONB (plus a few typed columns).** Stable fields
+   (`document_type`, `chunk_type`, timestamps, FKs) stay typed. Variable /
+   enrichable facts (sector, technologies, logical chunk ids) live in JSONB so
+   we can add keys without a migration each time. The GIN index on
+   `chunks.metadata` supports later filter experiments without changing the
+   table shape.
+
+3. **`cosine_distance` (not L2 / inner product).** OpenAI embeddings are
+   normalised, so cosine and inner product rank similarly; cosine matches the
+   common RAG literature and lines up with a future HNSW index using
+   `vector_cosine_ops`. Mixing operator and opclass would silently fall back to
+   sequential scan.
+
+4. **No vector index yet.** Deliberate. This exercise ships a sequential-scan
+   baseline so the live session can measure HNSW/IVFFlat impact against the
+   same corpus and queries.
 
 ## Project layout
 
@@ -201,15 +245,19 @@ software-estimation/
 │   ├── main.py
 │   ├── config.py
 │   ├── logging_config.py
-│   ├── embedding_pipeline/  # chunker + OpenAI embedder + /embeddings/ingest
+│   ├── db/                  # SQLAlchemy models + async session
+│   ├── embedding_pipeline/  # chunker, embedder, ingest + search routes
 │   ├── routers/
 │   ├── services/            # llm_service.py (LiteLLM)
 │   ├── prompts/             # Jinja2 estimation templates (v1/v2) + loader
 │   └── schemas/             # HTTP + LLM payloads
+├── alembic/                 # async migrations (pgvector + tables)
 ├── data/
 │   └── budgets_sample.json  # 15 normalised historical budgets
 ├── scripts/
-│   └── compare.py           # cosine similarity CLI
+│   ├── compare.py           # session 07 pairwise cosine CLI
+│   ├── ingest_budgets_sample.py
+│   └── query_examples.py    # session 08 /search smoke queries
 ├── docs/                    # Project documentation
 ├── tests/
 │   ├── unit/
@@ -218,7 +266,8 @@ software-estimation/
 ├── .cursor/rules/
 ├── .github/workflows/
 ├── Dockerfile
-├── docker-compose.yml       # api (:8080) + chat (:8501)
+├── docker-compose.yml       # postgres + api (:8080) + chat (:8501)
+├── output_examples.txt
 ├── Makefile
 ├── pyproject.toml
 └── README.md

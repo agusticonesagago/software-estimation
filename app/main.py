@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
 from app.config import get_settings
+from app.db.session import dispose_engine, init_engine
 from app.embedding_pipeline.router import router as embeddings_router
 from app.logging_config import configure_logging
 from app.routers.estimations import router as estimations_router
@@ -36,8 +37,8 @@ OPENAPI_TAGS = [
     {
         "name": "embeddings",
         "description": (
-            "Structural chunking of historical budgets and OpenAI "
-            "``text-embedding-3-small`` vectors (in-memory; no vector DB yet)."
+            "Historical budget ingest into Postgres + pgvector and semantic "
+            "search over embedded chunks (no vector index yet)."
         ),
     },
 ]
@@ -65,13 +66,14 @@ server environment variables (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`).
 2. `POST /api/v1/sessions` - create a conversation and keep `session_id`
 3. `POST /api/v1/estimate` - one-shot typed `EstimationRequest` (session 04)
 4. Multi-turn estimate under `/api/v1/sessions/{session_id}/...` (session 05)
-5. `POST /embeddings/ingest` - chunk + embed historical budgets (session 07)
+5. `POST /embeddings/ingest` - persist budget chunks + embeddings (session 08)
+6. `POST /search` - cosine nearest-neighbour search over chunks (session 08)
 """
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Validate settings before serving traffic.
+    """Validate settings and initialise the async database engine.
 
     :arg _app: FastAPI application instance (unused).
     :return: Async iterator that yields once during application lifetime.
@@ -79,7 +81,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     settings = get_settings()
     configure_logging(settings.log_level)
-    yield
+    init_engine(settings.database_url)
+    try:
+        yield
+    finally:
+        dispose_engine()
 
 
 app = FastAPI(
@@ -108,10 +114,7 @@ app.include_router(
     sessions_router,
     prefix="/api/v1",
 )
-app.include_router(
-    embeddings_router,
-    prefix="/embeddings",
-)
+app.include_router(embeddings_router)
 
 
 @app.get(
