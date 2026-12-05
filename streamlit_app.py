@@ -204,147 +204,161 @@ def _render_metadata_panel(metadata: dict[str, Any]) -> None:
     st.json(metadata)
 
 
-st.set_page_config(
-    page_title="Software estimation (session)",
-    page_icon=":clipboard:",
-    layout="wide",
-)
 
-api_base = _api_base_url()
-_ensure_session(api_base)
+def main() -> None:
+    """Render the Streamlit multi-turn estimation UI.
 
-st.title("Software estimation — multi-turn session")
-st.caption(
-    "Creates a ``session_id`` on load, sends transcript + optional attachments "
-    "to ``POST /api/v1/sessions/{session_id}/estimate``, and shows "
-    "``project_metadata`` separately from the turn history."
-)
-
-with st.sidebar:
-    st.header("API")
-    st.code(api_base, language=None)
-    st.caption("Set ``ESTIMATE_API_BASE_URL`` to override.")
-    st.divider()
-    st.header("Session")
-    if st.session_state.get("session_error"):
-        st.error(st.session_state.session_error)
-    session_id = st.session_state.get("session_id")
-    if session_id:
-        st.code(session_id, language=None)
-    else:
-        st.warning("No active session. Check that the API is running.")
-    if st.button("Nueva conversación", type="secondary", use_container_width=True):
-        _reset_conversation(api_base)
-        st.rerun()
-    st.divider()
-    _render_metadata_panel(st.session_state.get("project_metadata") or dict(_EMPTY_METADATA))
-
-col_form, col_history = st.columns((1, 1), gap="large")
-
-with col_form:
-    st.subheader("New turn")
-    transcript = st.text_area(
-        "Transcript",
-        height=220,
-        max_chars=_MAX_TRANSCRIPT_LENGTH,
-        placeholder=(
-            f"Paste the meeting / project transcript "
-            f"({_MIN_TRANSCRIPT_LENGTH}–{_MAX_TRANSCRIPT_LENGTH} characters)."
-        ),
-        help=f"{_MIN_TRANSCRIPT_LENGTH}–{_MAX_TRANSCRIPT_LENGTH} characters.",
-        key="transcript_input",
-    )
-    uploads = st.file_uploader(
-        "Attachments (optional, Path A)",
-        type=["pdf", "docx", "doc", "txt", "md", "pptx", "xlsx"],
-        accept_multiple_files=True,
-        help="Uploaded to the provider Files / multimodal path — not extracted locally.",
-    )
-    estimate_clicked = st.button(
-        "Estimate",
-        type="primary",
-        disabled=not bool(session_id),
+    :return: None.
+    :raises: Does not raise under normal operation (errors go to session state).
+    """
+    st.set_page_config(
+        page_title="Software estimation (session)",
+        page_icon=":clipboard:",
+        layout="wide",
     )
 
-    if estimate_clicked and session_id:
-        cleaned = (transcript or "").strip()
-        if len(cleaned) < _MIN_TRANSCRIPT_LENGTH:
-            st.error(
-                f"Transcript must be at least {_MIN_TRANSCRIPT_LENGTH} characters."
-            )
-        else:
-            attachment_payload: list[tuple[str, bytes, str]] = []
-            for upload in uploads or []:
-                attachment_payload.append(
-                    (
-                        upload.name,
-                        upload.getvalue(),
-                        upload.type or "application/octet-stream",
-                    )
-                )
-            with st.spinner("Calling session estimate API…"):
-                try:
-                    payload = post_session_estimate(
-                        base_url=api_base,
-                        session_id=session_id,
-                        transcript=cleaned,
-                        attachments=attachment_payload,
-                    )
-                except urllib.error.HTTPError as exc:
-                    detail = exc.read().decode("utf-8", errors="replace")
-                    st.error(f"API error {exc.code}: {detail}")
-                except urllib.error.URLError as exc:
-                    st.error(
-                        f"Cannot reach API at {api_base}. "
-                        f"Is the service running? ({exc.reason})"
-                    )
-                except (json.JSONDecodeError, ValueError) as exc:
-                    st.error(f"Unexpected API response: {exc}")
-                else:
-                    text = payload.get("text")
-                    metadata = payload.get("project_metadata")
-                    if not isinstance(text, str):
-                        st.error("API response missing string field `text`.")
-                    else:
-                        if isinstance(metadata, dict):
-                            st.session_state.project_metadata = metadata
-                        turns = list(st.session_state.get("turns") or [])
-                        turns.append(
-                            {
-                                "transcript": cleaned,
-                                "estimation": text,
-                                "prompt_version": payload.get("prompt_version"),
-                                "attachments": [item[0] for item in attachment_payload],
-                            }
-                        )
-                        st.session_state.turns = turns
-                        version = payload.get("prompt_version")
-                        suffix = f" (prompt {version})" if version else ""
-                        st.success(f"Estimation ready{suffix}.")
-                        st.rerun()
+    api_base = _api_base_url()
+    _ensure_session(api_base)
 
-with col_history:
-    st.subheader("Turn history (chat window)")
+    st.title("Software estimation — multi-turn session")
     st.caption(
-        "Local view of user/assistant turns in this browser session. "
-        "The API also keeps a sliding window server-side (see ``SESSION_MAX_TURNS``)."
+        "Creates a ``session_id`` on load, sends transcript + optional attachments "
+        "to ``POST /api/v1/sessions/{session_id}/estimate``, and shows "
+        "``project_metadata`` separately from the turn history."
     )
-    turns = st.session_state.get("turns") or []
-    if not turns:
-        st.info("No turns yet. Submit a transcript to start the conversation.")
-    else:
-        for index, turn in enumerate(reversed(turns), start=1):
-            turn_number = len(turns) - index + 1
-            with st.expander(
-                f"Turn {turn_number}"
-                + (
-                    f" · {', '.join(turn['attachments'])}"
-                    if turn.get("attachments")
-                    else ""
-                ),
-                expanded=(index == 1),
-            ):
-                st.markdown("**Transcript**")
-                st.write(turn["transcript"])
-                st.markdown("**Estimation**")
-                st.markdown(turn["estimation"])
+
+    with st.sidebar:
+        st.header("API")
+        st.code(api_base, language=None)
+        st.caption("Set ``ESTIMATE_API_BASE_URL`` to override.")
+        st.divider()
+        st.header("Session")
+        if st.session_state.get("session_error"):
+            st.error(st.session_state.session_error)
+        session_id = st.session_state.get("session_id")
+        if session_id:
+            st.code(session_id, language=None)
+        else:
+            st.warning("No active session. Check that the API is running.")
+        if st.button("Nueva conversación", type="secondary", use_container_width=True):
+            _reset_conversation(api_base)
+            st.rerun()
+        st.divider()
+        _render_metadata_panel(
+            st.session_state.get("project_metadata") or dict(_EMPTY_METADATA)
+        )
+
+    col_form, col_history = st.columns((1, 1), gap="large")
+
+    with col_form:
+        st.subheader("New turn")
+        transcript = st.text_area(
+            "Transcript",
+            height=220,
+            max_chars=_MAX_TRANSCRIPT_LENGTH,
+            placeholder=(
+                f"Paste the meeting / project transcript "
+                f"({_MIN_TRANSCRIPT_LENGTH}–{_MAX_TRANSCRIPT_LENGTH} characters)."
+            ),
+            help=f"{_MIN_TRANSCRIPT_LENGTH}–{_MAX_TRANSCRIPT_LENGTH} characters.",
+            key="transcript_input",
+        )
+        uploads = st.file_uploader(
+            "Attachments (optional, Path A)",
+            type=["pdf", "docx", "doc", "txt", "md", "pptx", "xlsx"],
+            accept_multiple_files=True,
+            help="Uploaded to the provider Files / multimodal path — not extracted locally.",
+        )
+        estimate_clicked = st.button(
+            "Estimate",
+            type="primary",
+            disabled=not bool(session_id),
+        )
+
+        if estimate_clicked and session_id:
+            cleaned = (transcript or "").strip()
+            if len(cleaned) < _MIN_TRANSCRIPT_LENGTH:
+                st.error(
+                    f"Transcript must be at least {_MIN_TRANSCRIPT_LENGTH} characters."
+                )
+            else:
+                attachment_payload: list[tuple[str, bytes, str]] = []
+                for upload in uploads or []:
+                    attachment_payload.append(
+                        (
+                            upload.name,
+                            upload.getvalue(),
+                            upload.type or "application/octet-stream",
+                        )
+                    )
+                with st.spinner("Calling session estimate API…"):
+                    try:
+                        payload = post_session_estimate(
+                            base_url=api_base,
+                            session_id=session_id,
+                            transcript=cleaned,
+                            attachments=attachment_payload,
+                        )
+                    except urllib.error.HTTPError as exc:
+                        detail = exc.read().decode("utf-8", errors="replace")
+                        st.error(f"API error {exc.code}: {detail}")
+                    except urllib.error.URLError as exc:
+                        st.error(
+                            f"Cannot reach API at {api_base}. "
+                            f"Is the service running? ({exc.reason})"
+                        )
+                    except (json.JSONDecodeError, ValueError) as exc:
+                        st.error(f"Unexpected API response: {exc}")
+                    else:
+                        text = payload.get("text")
+                        metadata = payload.get("project_metadata")
+                        if not isinstance(text, str):
+                            st.error("API response missing string field `text`.")
+                        else:
+                            if isinstance(metadata, dict):
+                                st.session_state.project_metadata = metadata
+                            turns = list(st.session_state.get("turns") or [])
+                            turns.append(
+                                {
+                                    "transcript": cleaned,
+                                    "estimation": text,
+                                    "prompt_version": payload.get("prompt_version"),
+                                    "attachments": [item[0] for item in attachment_payload],
+                                }
+                            )
+                            st.session_state.turns = turns
+                            version = payload.get("prompt_version")
+                            suffix = f" (prompt {version})" if version else ""
+                            st.success(f"Estimation ready{suffix}.")
+                            st.rerun()
+
+    with col_history:
+        st.subheader("Turn history (chat window)")
+        st.caption(
+            "Local view of user/assistant turns in this browser session. "
+            "The API also keeps a sliding window server-side (see ``SESSION_MAX_TURNS``)."
+        )
+        turns = st.session_state.get("turns") or []
+        if not turns:
+            st.info("No turns yet. Submit a transcript to start the conversation.")
+        else:
+            for index, turn in enumerate(reversed(turns), start=1):
+                turn_number = len(turns) - index + 1
+                with st.expander(
+                    f"Turn {turn_number}"
+                    + (
+                        f" · {', '.join(turn['attachments'])}"
+                        if turn.get("attachments")
+                        else ""
+                    ),
+                    expanded=(index == 1),
+                ):
+                    st.markdown("**Transcript**")
+                    st.write(turn["transcript"])
+                    st.markdown("**Estimation**")
+                    st.markdown(turn["estimation"])
+
+
+# Avoid network side-effects when unit tests import helper functions.
+if __name__ == "__main__":
+    main()
