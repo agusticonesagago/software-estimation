@@ -6,6 +6,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 
 from app.dependencies import get_estimation_service
+from app.guardrails.input import InputGuardrailViolation
+from app.guardrails.output import OutputGuardrailViolation
 from app.logging_config import get_tracer_logger
 from app.schemas.estimation import (
     DEFAULT_PROMPT_VERSION,
@@ -49,6 +51,10 @@ _ESTIMATE_BODY_EXAMPLE = {
         status.HTTP_200_OK: {
             "description": "Estimation generated successfully.",
             "model": EstimationResponse,
+        },
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Input or output guardrail rejected the request.",
+            "model": ErrorResponse,
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": (
@@ -102,7 +108,7 @@ def estimate(
     :arg estimation_service: Injected estimation conductor.
     :arg prompt_version: Template directory version (``v1`` or ``v2``).
     :return: Free-text estimation and prompt version.
-    :raises HTTPException: 502 when prompt render or the LLM provider call fails.
+    :raises HTTPException: 400 on guardrail rejection; 502 on provider failure.
     """
     request_id = str(uuid4())
     version = prompt_version.value
@@ -123,6 +129,19 @@ def estimate(
             request,
             prompt_version=version,
         )
+    except (InputGuardrailViolation, OutputGuardrailViolation) as exc:
+        _trace.info(
+            "estimate.guardrail_rejected",
+            request_id=request_id,
+            endpoint="POST /api/v1/estimate",
+            error_type=type(exc).__name__,
+            error=str(exc),
+            reason=getattr(exc, "reason", None),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:  # noqa: BLE001 - surface LLM/provider errors as 502
         _trace.exception(
             "estimate.model_error",

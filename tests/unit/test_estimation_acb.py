@@ -54,7 +54,7 @@ def test_estimate_with_acb_persists_final_turn() -> None:
             prompt_version="v1",
         )
     assert text.startswith("## Estimation")
-    assert result is fake
+    assert result == fake
     assert observation.turn_index == 1
     assert trace.final_decision == "accept"
     assert session.history.turn_count == 1

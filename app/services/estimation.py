@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 from app.attachments.extractor import UploadedAttachment
 from app.cache.semantic import EstimationSemanticCache
 from app.config import get_settings
+from app.guardrails.input import check_input
+from app.guardrails.output import enforce_estimation_text
 from app.logging_config import get_tracer_logger
 from app.prompts.loader import render_estimation_prompt
 from app.schemas.acb import BossTrace
@@ -39,6 +44,7 @@ class EstimationService:
         llm_service: LLMService | None = None,
         exact_cache: EstimationCache | None = None,
         semantic_cache: EstimationSemanticCache | None = None,
+        openai_client: Any | None = None,
         default_prompt_version: str = "v1",
         use_llm_summarizer: bool | None = None,
     ) -> None:
@@ -47,6 +53,7 @@ class EstimationService:
         :arg llm_service: Optional pre-built LLM wrapper.
         :arg exact_cache: Exact-match cache (defaults to in-memory).
         :arg semantic_cache: Optional semantic cache.
+        :arg openai_client: Optional OpenAI client for moderation guardrails.
         :arg default_prompt_version: Fallback Jinja template version.
         :arg use_llm_summarizer: Override summarizer LLM usage.
         :return: None.
@@ -56,6 +63,7 @@ class EstimationService:
         self.llm_service = llm_service or LLMService()
         self.exact_cache = exact_cache or EstimationCache()
         self.semantic_cache = semantic_cache
+        self.openai_client = openai_client
         self.default_prompt_version = default_prompt_version
         self.use_llm_summarizer = (
             settings.compression_use_llm_summarizer
@@ -64,6 +72,8 @@ class EstimationService:
         )
         self.anchor_detection_mode = settings.anchor_detection_mode
         self.boss_max_iterations = settings.boss_max_iterations
+        self.input_guardrails_enabled = settings.input_guardrails_enabled
+        self.output_guardrails_enabled = settings.output_guardrails_enabled
 
     def estimate(
         self,
@@ -76,8 +86,11 @@ class EstimationService:
         :arg request: Typed estimation request.
         :arg prompt_version: Jinja template version.
         :return: API response plus raw LLM result (synthetic on cache hit).
+        :raises InputGuardrailViolation: When input guardrails reject the text.
+        :raises OutputGuardrailViolation: When the model returns empty text.
         :raises Exception: Propagates prompt or provider failures.
         """
+        self._run_input_guardrails(request.description)
         version = prompt_version or self.default_prompt_version
         system, user = render_estimation_prompt(request, version=version)
         settings = get_settings()
@@ -90,8 +103,9 @@ class EstimationService:
         )
         cached = self.exact_cache.get(cache_key)
         if cached and isinstance(cached.get("text"), str):
+            text = self._run_output_guardrails(cached["text"])
             result = LLMResult(
-                estimation=cached["text"],
+                estimation=text,
                 provider=str(cached.get("provider", "cache")),
                 model=str(cached.get("model", model)),
                 prompt_tokens=0,
@@ -100,7 +114,7 @@ class EstimationService:
                 cost_usd=0.0,
             )
             response = EstimationResponse(
-                text=cached["text"],
+                text=text,
                 prompt_version=version,
                 cached=True,
                 cache_hit_kind="exact",
@@ -110,8 +124,9 @@ class EstimationService:
         if self.semantic_cache is not None:
             semantic_text = self.semantic_cache.lookup(request, version)
             if semantic_text is not None:
+                text = self._run_output_guardrails(semantic_text)
                 result = LLMResult(
-                    estimation=semantic_text,
+                    estimation=text,
                     provider="cache",
                     model=model,
                     prompt_tokens=0,
@@ -120,7 +135,7 @@ class EstimationService:
                     cost_usd=0.0,
                 )
                 response = EstimationResponse(
-                    text=semantic_text,
+                    text=text,
                     prompt_version=version,
                     cached=True,
                     cache_hit_kind="semantic",
@@ -128,18 +143,20 @@ class EstimationService:
                 return response, result
 
         result = generate_estimation(system, user)
+        text = self._run_output_guardrails(result.estimation)
+        result = replace(result, estimation=text)
         self.exact_cache.set(
             cache_key,
             {
-                "text": result.estimation,
+                "text": text,
                 "provider": result.provider,
                 "model": result.model,
             },
         )
         if self.semantic_cache is not None:
-            self.semantic_cache.store(request, result.estimation, version)
+            self.semantic_cache.store(request, text, version)
         response = EstimationResponse(
-            text=result.estimation,
+            text=text,
             prompt_version=version,
             cached=False,
             cache_hit_kind="none",
@@ -165,8 +182,11 @@ class EstimationService:
         :arg attachment_bytes: Sum of raw attachment sizes / extracted chars.
         :arg tier: Optional explicit tier override.
         :return: Estimation text, LLM result, and ``TurnObserved``.
+        :raises InputGuardrailViolation: When input guardrails reject the text.
+        :raises OutputGuardrailViolation: When the model returns empty text.
         :raises Exception: Propagates prompt or provider failures.
         """
+        self._run_input_guardrails(transcript)
         version = prompt_version or self.default_prompt_version
         uploaded = attachments or []
         resolved_tier, rule = resolve_tier(
@@ -223,6 +243,10 @@ class EstimationService:
             messages,
             attachments=uploaded,
         )
+        result = replace(
+            result,
+            estimation=self._run_output_guardrails(result.estimation),
+        )
         session.metadata = merge_project_metadata(
             session.metadata,
             transcript=transcript,
@@ -273,8 +297,11 @@ class EstimationService:
         :arg attachment_bytes: Attachment char/byte accounting for observation.
         :arg tier: Optional tier override.
         :return: Final text, last LLM result, observation, boss trace.
+        :raises InputGuardrailViolation: When input guardrails reject the text.
+        :raises OutputGuardrailViolation: When a draft/final text is empty.
         :raises Exception: Propagates actor failures.
         """
+        self._run_input_guardrails(transcript)
         critic = Critic(llm_service=self.llm_service)
         boss = Boss(max_iterations=self.boss_max_iterations)
         last_result: LLMResult | None = None
@@ -323,6 +350,8 @@ class EstimationService:
 
         final_text, trace = boss.run(actor=actor, critic=critic_fn)
         assert last_result is not None
+        final_text = self._run_output_guardrails(final_text)
+        last_result = replace(last_result, estimation=final_text)
         # Persist a single turn with the Boss-approved text.
         session.metadata = merge_project_metadata(
             session.metadata,
@@ -424,7 +453,31 @@ class EstimationService:
             }
         )
         result = self.llm_service.generate_from_messages(messages)
-        return result.estimation, result, None
+        text = self._run_output_guardrails(result.estimation)
+        result = replace(result, estimation=text)
+        return text, result, None
+
+    def _run_input_guardrails(self, text: str) -> None:
+        """Apply configured input guardrails to user text.
+
+        :arg text: Description or transcript.
+        :return: None.
+        :raises InputGuardrailViolation: When a layer rejects the text.
+        """
+        if not self.input_guardrails_enabled:
+            return
+        check_input(text, openai_client=self.openai_client)
+
+    def _run_output_guardrails(self, text: str) -> str:
+        """Apply configured output guardrails to model text.
+
+        :arg text: Estimation body.
+        :return: Cleaned estimation text (or original when disabled).
+        :raises OutputGuardrailViolation: When the text is empty.
+        """
+        if not self.output_guardrails_enabled:
+            return text
+        return enforce_estimation_text(text)
 
 
 def _clip_description(transcript: str) -> str:

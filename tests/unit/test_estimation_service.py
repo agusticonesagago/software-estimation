@@ -59,7 +59,7 @@ def test_estimate_renders_prompt_and_calls_llm() -> None:
     generate.assert_called_once_with("sys", "usr")
     assert response.text == fake.estimation
     assert response.prompt_version == "v2"
-    assert result is fake
+    assert result == fake
 
 
 def test_estimate_conversational_updates_session_memory() -> None:
@@ -92,7 +92,7 @@ def test_estimate_conversational_updates_session_memory() -> None:
         )
 
     assert text == fake.estimation
-    assert result is fake
+    assert result == fake
     assert observation.turn_index == 1
     assert observation.last_resolved_tier is not None
     assert session.history.turn_count == 1

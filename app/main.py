@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
 from app.config import get_settings
-from app.db.session import dispose_engine, init_engine
+from app.persistence.session import dispose_engine, init_engine
 from app.embedding_pipeline.router import router as embeddings_router
 from app.logging_config import configure_logging
 from app.routers.estimations import router as estimations_router

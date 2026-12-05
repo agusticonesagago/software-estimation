@@ -1,4 +1,4 @@
-"""Async engine and session factory for PostgreSQL."""
+"""Async engine and session factory for PostgreSQL (persistence package)."""
 
 from __future__ import annotations
 

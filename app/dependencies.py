@@ -9,6 +9,8 @@ from openai import OpenAI
 
 from app.cache.semantic import EstimationSemanticCache
 from app.config import get_settings
+from app.embedding_pipeline.chunker import JSONStructuralChunker
+from app.embedding_pipeline.embedder import OpenAIEmbedder
 from app.services.cache import EstimationCache
 from app.services.estimation import EstimationService
 from app.services.llm_service import LLMService
@@ -75,16 +77,47 @@ def get_semantic_cache() -> EstimationSemanticCache | None:
 
 
 @lru_cache
+def get_chunker() -> JSONStructuralChunker:
+    """Return the structural JSON budget chunker.
+
+    :return: Stateless ``JSONStructuralChunker``.
+    :raises: Does not raise under normal operation.
+    """
+    return JSONStructuralChunker()
+
+
+@lru_cache
+def get_embedder() -> OpenAIEmbedder | None:
+    """Return the OpenAI embedder when an API key is configured.
+
+    :return: ``OpenAIEmbedder`` or ``None`` when no OpenAI key is set.
+    :raises: Does not raise under normal operation.
+    """
+    settings = get_settings()
+    if not settings.openai_api_key:
+        log.warning("embedder_disabled", reason="no_openai_key")
+        return None
+    return OpenAIEmbedder(
+        api_key=settings.openai_api_key,
+        model=settings.embedding_model,
+    )
+
+
+@lru_cache
 def get_estimation_service() -> EstimationService:
     """Return the estimation conductor.
 
     :return: ``EstimationService`` wired with LLM + caches.
     :raises: Does not raise under normal operation.
     """
+    settings = get_settings()
+    # Skip live Moderation API in tests (placeholder key); regex layers still run.
+    openai_client = None if settings.app_env == "test" else get_openai_client()
     return EstimationService(
         llm_service=get_llm_service(),
         exact_cache=get_exact_cache(),
         semantic_cache=get_semantic_cache(),
+        openai_client=openai_client,
     )
 
 

@@ -1,10 +1,10 @@
-"""Unit tests for async DB engine helpers."""
+"""Unit tests for async persistence engine helpers."""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.db import session as db_session
+from app.persistence import session as db_session
 
 
 def test_init_and_dispose_engine() -> None:
@@ -16,8 +16,14 @@ def test_init_and_dispose_engine() -> None:
     fake_engine = MagicMock()
     fake_factory = MagicMock()
     with (
-        patch("app.db.session.create_async_engine", return_value=fake_engine) as create,
-        patch("app.db.session.async_sessionmaker", return_value=fake_factory),
+        patch(
+            "app.persistence.session.create_async_engine",
+            return_value=fake_engine,
+        ) as create,
+        patch(
+            "app.persistence.session.async_sessionmaker",
+            return_value=fake_factory,
+        ),
     ):
         engine = db_session.init_engine("postgresql+asyncpg://u:p@localhost/db")
         assert engine is fake_engine

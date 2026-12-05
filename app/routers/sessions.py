@@ -25,6 +25,8 @@ from app.attachments import (
 )
 from app.config import get_settings
 from app.dependencies import get_estimation_service, get_session_store
+from app.guardrails.input import InputGuardrailViolation
+from app.guardrails.output import OutputGuardrailViolation
 from app.logging_config import get_tracer_logger
 from app.schemas.acb import ACBResponse
 from app.schemas.estimation import (
@@ -274,6 +276,19 @@ async def estimate_session(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+    except (InputGuardrailViolation, OutputGuardrailViolation) as exc:
+        _trace.info(
+            "session_estimate.guardrail_rejected",
+            request_id=request_id,
+            session_id=session_id,
+            error_type=type(exc).__name__,
+            error=str(exc),
+            reason=getattr(exc, "reason", None),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:  # noqa: BLE001 - surface provider errors as 502
         _trace.exception(
             "session_estimate.model_error",
@@ -443,6 +458,11 @@ async def estimate_session_acb(
     except (AttachmentValidationError, AttachmentExtractionError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except (InputGuardrailViolation, OutputGuardrailViolation) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
     except Exception as exc:  # noqa: BLE001

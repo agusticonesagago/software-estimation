@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
-from app.db.session import get_session
+from app.persistence.session import get_session
 from app.embedding_pipeline.schemas import (
     DuplicateIngestResponse,
     ErrorResponse,

@@ -12,7 +12,7 @@ software-estimation/
 ├── app/
 │   ├── main.py                 # FastAPI app, lifespan, /health, include routers
 │   ├── config.py               # Pydantic Settings from .env
-│   ├── dependencies.py         # DI factories (store, LLM, EstimationService)
+│   ├── dependencies.py         # DI factories (store, LLM, EstimationService, embed)
 │   ├── logging_config.py
 │   ├── routers/                # HTTP only (thin; no prompt/LLM orchestration)
 │   │   ├── estimations.py      # POST /estimate
@@ -23,21 +23,32 @@ software-estimation/
 │   │   ├── metadata_extractor.py  # Heuristic regex metadata refresh
 │   │   ├── tier_resolver.py    # Audience tier from transcript/metadata
 │   │   └── compression/        # anchors + cumulative summary + policy
-│   ├── attachments/            # Path A uploads (Files API / multimodal)
+│   ├── attachments/            # Path A / Path B uploads
 │   │   └── extractor.py
+│   ├── cache/                  # Semantic cache backends
+│   │   └── semantic.py
+│   ├── guardrails/             # Input (moderation/injection/PII) + output checks
+│   │   ├── input.py
+│   │   └── output.py
 │   ├── services/               # Business / LLM logic (no HTTP)
 │   │   ├── estimation.py       # Conductor (one-shot + conversational)
 │   │   ├── llm_service.py      # LiteLLM provider-agnostic I/O
+│   │   ├── cache.py            # Exact-match estimation cache
+│   │   ├── critic.py
+│   │   ├── boss.py
 │   │   └── pricing.py
-│   ├── embedding_pipeline/     # RAG / chunk + embed (session_8)
-│   ├── db/                     # SQLAlchemy / pgvector
+│   ├── embedding_pipeline/     # RAG / chunk + embed (+ search)
+│   ├── persistence/            # SQLAlchemy / pgvector (documents + chunks)
 │   ├── prompts/                # Versioned Jinja2 templates
 │   │   ├── loader.py
 │   │   ├── estimation/v1|v2/
-│   │   └── conversation_summary/v1/
+│   │   ├── conversation_summary/v1/
+│   │   └── critic/v1/
 │   └── schemas/                # Pydantic request/response models
 │       ├── estimation.py
 │       ├── session.py
+│       ├── acb.py
+│       ├── critic.py
 │       └── llm.py
 ├── docs/
 ├── tests/
@@ -66,7 +77,11 @@ software-estimation/
 | Estimation orchestration | `app/services/estimation.py` |
 | LLM provider I/O | `app/services/llm_service.py` |
 | Session models / store / metadata | `app/sessions/` |
-| Attachment Path A | `app/attachments/` |
+| Attachment Path A / B | `app/attachments/` |
+| Input / output guardrails | `app/guardrails/` |
+| Exact cache | `app/services/cache.py` |
+| Semantic cache | `app/cache/` |
+| ORM / engine / pgvector | `app/persistence/` |
 | Versioned Jinja2 prompts / few-shots | `app/prompts/estimation/<version>/` + `loader.py` |
 | Request/response shapes | `app/schemas/` |
 | Env settings | `app/config.py` + `.env.example` |

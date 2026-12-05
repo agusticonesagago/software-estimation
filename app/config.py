@@ -99,6 +99,20 @@ class Settings(BaseSettings):
             "``a`` = provider Files API (Path A). Env: ATTACHMENT_PATH."
         ),
     )
+    input_guardrails_enabled: bool = Field(
+        default=True,
+        description=(
+            "Run input guardrails (moderation when keyed, injection + PII "
+            "heuristics) before LLM calls (env: INPUT_GUARDRAILS_ENABLED)."
+        ),
+    )
+    output_guardrails_enabled: bool = Field(
+        default=True,
+        description=(
+            "Reject empty estimation text from the model "
+            "(env: OUTPUT_GUARDRAILS_ENABLED)."
+        ),
+    )
 
     default_openai_model: str = Field(default="gpt-4o-mini", exclude=True)
     default_anthropic_model: str = Field(

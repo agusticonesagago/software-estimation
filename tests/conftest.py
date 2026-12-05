@@ -22,8 +22,10 @@ os.environ.setdefault(
 )
 
 from app.config import get_settings  # noqa: E402
-from app.db.session import get_session  # noqa: E402
+from app.persistence.session import get_session  # noqa: E402
 from app.dependencies import (  # noqa: E402
+    get_chunker,
+    get_embedder,
     get_estimation_service,
     get_exact_cache,
     get_llm_service,
@@ -46,12 +48,16 @@ def _clear_settings_cache() -> None:
     get_estimation_service.cache_clear()
     get_exact_cache.cache_clear()
     get_semantic_cache.cache_clear()
+    get_chunker.cache_clear()
+    get_embedder.cache_clear()
     yield
     get_settings.cache_clear()
     get_llm_service.cache_clear()
     get_estimation_service.cache_clear()
     get_exact_cache.cache_clear()
     get_semantic_cache.cache_clear()
+    get_chunker.cache_clear()
+    get_embedder.cache_clear()
 
 
 @pytest.fixture(autouse=True)
