@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for the software-estimation CAG API."""
+"""FastAPI entrypoint for the software-estimation API."""
 
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
@@ -8,9 +8,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
 from app.config import get_settings
+from app.foundation.persistence.session import dispose_engine, init_engine
+from app.api.embeddings import router as embeddings_router
+from app.api.estimations import router as estimations_router
+from app.api.sessions import router as sessions_router
 from app.logging_config import configure_logging
-from app.routers.estimations import router as estimations_router
-from app.schemas.estimation import HealthResponse
+from app.domain.schemas.estimation import HealthResponse
 
 OPENAPI_TAGS = [
     {
@@ -20,8 +23,22 @@ OPENAPI_TAGS = [
     {
         "name": "estimations",
         "description": (
-            "Software estimation endpoints powered by CAG + an LLM provider "
-            "(OpenAI or Anthropic)."
+            "Software estimation endpoints powered by versioned Jinja2 prompts "
+            "and an LLM provider (OpenAI or Anthropic)."
+        ),
+    },
+    {
+        "name": "sessions",
+        "description": (
+            "In-memory conversational sessions (UUID ``session_id``) for "
+            "multi-turn estimation. Not persisted across process restarts."
+        ),
+    },
+    {
+        "name": "embeddings",
+        "description": (
+            "Historical budget ingest into Postgres + pgvector and semantic "
+            "search over embedded chunks (no vector index yet)."
         ),
     },
 ]
@@ -29,13 +46,14 @@ OPENAPI_TAGS = [
 OPENAPI_DESCRIPTION = """
 ## Overview
 
-**software-estimation** turns a meeting transcription into a structured software
-estimation (Markdown) using **CAG** (Cache-Augmented Generation).
+**software-estimation** turns a typed project description into a free-text
+software estimation (Markdown) using an LLM provider (OpenAI or Anthropic).
 
-Static few-shot examples live in `app/context/examples.py`
-(`ESTIMATION_EXAMPLES`) and are injected into every LLM system prompt. There is
-no database, no vector retrieval, and no multi-turn chat.
-
+The client sends a structured `EstimationRequest` (`description`,
+`project_type`, `detail_level`, `output_format`). The service renders Jinja2
+prompts (`app/foundation/prompts/estimation/<version>/`) and calls the LLM with separate
+`system` / `user` roles. Pass `?prompt_version=v1|v2` (default `v1`). The
+response is `{ "text": "...", "prompt_version": "..." }`.
 
 ## Authentication
 
@@ -45,14 +63,17 @@ server environment variables (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`).
 ## Typical flow
 
 1. `GET /health` - confirm the service is up
-2. `POST /api/v1/estimate` - send `{ "transcription": "..." }`
-3. Read `estimation` (Markdown) plus `model` / `provider` metadata
+2. `POST /api/v1/sessions` - create a conversation and keep `session_id`
+3. `POST /api/v1/estimate` - one-shot typed `EstimationRequest` (session 04)
+4. Multi-turn estimate under `/api/v1/sessions/{session_id}/...` (session 05)
+5. `POST /embeddings/ingest` - persist budget chunks + embeddings (session 08)
+6. `POST /search` - cosine nearest-neighbour search over chunks (session 08)
 """
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Validate settings before serving traffic.
+    """Validate settings and initialise the async database engine.
 
     :arg _app: FastAPI application instance (unused).
     :return: Async iterator that yields once during application lifetime.
@@ -60,12 +81,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     settings = get_settings()
     configure_logging(settings.log_level)
-    yield
+    init_engine(settings.database_url)
+    try:
+        yield
+    finally:
+        dispose_engine()
 
 
 app = FastAPI(
     title="software-estimation",
-    summary="CAG-based software estimation API",
+    summary="Typed software estimation API with versioned Jinja2 prompts",
     description=OPENAPI_DESCRIPTION,
     version="0.1.0",
     lifespan=lifespan,
@@ -85,6 +110,11 @@ app.include_router(
     estimations_router,
     prefix="/api/v1",
 )
+app.include_router(
+    sessions_router,
+    prefix="/api/v1",
+)
+app.include_router(embeddings_router)
 
 
 @app.get(

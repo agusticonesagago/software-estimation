@@ -29,9 +29,95 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     app_env: str = "development"
     log_level: str = "DEBUG"
+    database_url: str = Field(
+        default="postgresql+asyncpg://estimator:estimator@localhost:5432/estimator",
+        description=(
+            "Async SQLAlchemy URL for Postgres + pgvector "
+            "(env: DATABASE_URL)."
+        ),
+    )
+    session_max_turns: int = Field(
+        default=6,
+        ge=1,
+        description=(
+            "Sliding-window size for multi-turn sessions: max user+assistant "
+            "pairs retained in ConversationHistory (env: SESSION_MAX_TURNS)."
+        ),
+    )
+    anchor_detection_mode: str = Field(
+        default="heuristic",
+        description=(
+            "Anchor detector mode for compression: ``heuristic`` (default) "
+            "or ``llm`` (falls back to heuristic until structured classify lands). "
+            "Env: ANCHOR_DETECTION_MODE."
+        ),
+    )
+    compression_use_llm_summarizer: bool = Field(
+        default=True,
+        description=(
+            "When true, eviction uses an LLM cumulative summary; when false, "
+            "uses extractive fallback only (env: COMPRESSION_USE_LLM_SUMMARIZER)."
+        ),
+    )
+    redis_url: str | None = Field(
+        default=None,
+        description="Optional Redis URL for exact-match cache (env: REDIS_URL).",
+    )
+    cache_ttl: int = Field(
+        default=86400,
+        ge=1,
+        description="Exact-match cache TTL in seconds (env: CACHE_TTL).",
+    )
+    semantic_cache_threshold: float = Field(
+        default=0.92,
+        ge=0.0,
+        le=1.0,
+        description="Cosine threshold for semantic cache hits.",
+    )
+    semantic_cache_log_only: bool = Field(
+        default=False,
+        description="Score semantic hits but do not return them when true.",
+    )
+    embedding_model: str = Field(
+        default="text-embedding-3-small",
+        description="OpenAI embedding model for semantic cache.",
+    )
+    max_attachment_chars: int = Field(
+        default=60_000,
+        ge=1000,
+        description="Path B truncation cap for extracted attachment text.",
+    )
+    boss_max_iterations: int = Field(
+        default=2,
+        ge=1,
+        description="Max Actor-Critic iterations for ACB estimates.",
+    )
+    attachment_path: str = Field(
+        default="b",
+        description=(
+            "Session attachment strategy: ``b`` = local extract (Path B), "
+            "``a`` = provider Files API (Path A). Env: ATTACHMENT_PATH."
+        ),
+    )
+    input_guardrails_enabled: bool = Field(
+        default=True,
+        description=(
+            "Run input guardrails (moderation when keyed, injection + PII "
+            "heuristics) before LLM calls (env: INPUT_GUARDRAILS_ENABLED)."
+        ),
+    )
+    output_guardrails_enabled: bool = Field(
+        default=True,
+        description=(
+            "Reject empty estimation text from the model "
+            "(env: OUTPUT_GUARDRAILS_ENABLED)."
+        ),
+    )
 
     default_openai_model: str = Field(default="gpt-4o-mini", exclude=True)
-    default_anthropic_model: str = Field(default="claude-haiku-4-5", exclude=True)
+    default_anthropic_model: str = Field(
+        default="claude-haiku-4-5-20251001", exclude=True
+    )
 
     @model_validator(mode="after")
     def validate_provider_and_model(self) -> "Settings":

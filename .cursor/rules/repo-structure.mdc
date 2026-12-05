@@ -1,39 +1,50 @@
 ---
-description: Repository layout and where to put new code (CAG FastAPI app)
+description: Repository layout and where to put new code (FastAPI estimation app)
 alwaysApply: true
 ---
 
 # Repository structure
 
-Keep this layout. Do not flatten into a single file. Do not add RAG, DB, auth, or multi-turn unless explicitly requested.
+Keep this layered layout (aligned with the course live estimator). Do not flatten into a single file. Do not add features outside the current session scope unless explicitly requested.
 
 ```text
 software-estimation/
 ├── app/
-│   ├── main.py                 # FastAPI app, lifespan, /health, include routers
-│   ├── config.py               # Pydantic Settings from .env
-│   ├── routers/                # HTTP only (no LLM calls)
-│   │   └── estimations.py      # POST /estimate
-│   ├── services/               # Business / LLM logic (no HTTP)
-│   │   ├── llm_service.py      # LiteLLM provider-agnostic I/O
-│   │   └── prompts.py          # CAG system prompt builders
-│   ├── schemas/                # Pydantic request/response models
-│   │   ├── estimation.py       # API request/response
-│   │   └── llm.py              # LLM JSON payload + LLMResult
-│   └── context/                # Static CAG prompt data
-│       └── examples.py         # ESTIMATION_EXAMPLES few-shots + loader
-├── docs/                       # Project documentation
-├── .devcontainer/              # Dev Containers (Cursor / VS Code)
+│   ├── main.py                      # FastAPI app, lifespan, /health, include routers
+│   ├── config.py                    # Pydantic Settings from .env
+│   ├── dependencies.py              # DI factories
+│   ├── logging_config.py
+│   ├── api/                         # HTTP only (thin; no prompt/LLM orchestration)
+│   │   ├── estimations.py           # POST /api/v1/estimate
+│   │   ├── sessions.py              # POST /sessions, …/estimate multipart
+│   │   └── embeddings.py            # POST /embeddings/ingest, POST /search
+│   ├── domain/
+│   │   └── schemas/                 # Pydantic request/response models
+│   ├── foundation/                  # Shared infrastructure
+│   │   ├── attachments/             # Path A / Path B uploads
+│   │   ├── guardrails/              # Input / output checks
+│   │   ├── llm/                     # LiteLLM wrapper + pricing
+│   │   ├── persistence/             # SQLAlchemy / pgvector
+│   │   └── prompts/                 # Versioned Jinja2 templates
+│   ├── generation/                  # How the system produces answers
+│   │   ├── agentic/                 # Boss / Critic (ACB)
+│   │   ├── cag/                     # Exact/semantic cache + EstimationService
+│   │   ├── conversation/            # Sessions, tier, compression
+│   │   └── rag/                     # Chunk / embed / ingest / search helpers
+│   └── ingestion/                   # Reserved (catalog / parsers / PII)
+├── docs/
 ├── tests/
-│   ├── unit/                   # Fast isolated tests
-│   ├── integration/            # API boundaries (TestClient, mocked LLM)
-│   └── e2e/                    # Critical full-stack / container flows
-├── .github/workflows/ci.yml    # Docker-first CI
-├── .cursor/rules/              # Cursor rules (testing, security-django/python, PEP practices, …)
+│   ├── unit/
+│   ├── integration/
+│   ├── prompts/
+│   └── e2e/
+├── evals/
+├── alembic/
+├── .github/workflows/ci.yml
+├── .cursor/rules/
 ├── Dockerfile
-├── .dockerignore
-├── .env.example                # No real secrets
-├── .gitignore                  # Must include .env
+├── docker-compose.yml
+├── .env.example
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock
@@ -44,18 +55,26 @@ software-estimation/
 
 | Change | Put it in |
 |---|---|
-| New HTTP endpoint | `app/routers/` + wire in `main.py` |
-| LLM provider I/O | `app/services/llm_service.py` |
-| CAG system prompt builders | `app/services/prompts.py` |
-| Request/response shapes | `app/schemas/` |
-| Static few-shot / CAG examples | `app/context/examples.py` |
+| New HTTP endpoint | `app/api/` + wire in `main.py` |
+| DI / shared factories | `app/dependencies.py` |
+| Estimation orchestration | `app/generation/cag/estimation.py` |
+| LLM provider I/O | `app/foundation/llm/service.py` |
+| Session models / store / metadata | `app/generation/conversation/` |
+| Attachment Path A / B | `app/foundation/attachments/` |
+| Input / output guardrails | `app/foundation/guardrails/` |
+| Exact / semantic cache | `app/generation/cag/` |
+| ORM / engine / pgvector | `app/foundation/persistence/` |
+| RAG chunk/embed/persist/search logic | `app/generation/rag/` |
+| Versioned Jinja2 prompts | `app/foundation/prompts/<use_case>/<version>/` |
+| Request/response shapes | `app/domain/schemas/` |
 | Env settings | `app/config.py` + `.env.example` |
-| Automated tests | `tests/unit|integration|e2e/` (see `testing-*.mdc`) |
+| Automated tests | `tests/unit|integration|prompts|e2e/` |
 | CI | `.github/workflows/` |
 | Container | `Dockerfile` / `.dockerignore` |
 
 ## Boundaries
 
-- Routers call services; services never import FastAPI routers or `Request`/`Response`
-- Context modules are data only; no network I/O
+- `api/` calls services via `Depends`; generation/foundation never import FastAPI routers or `Request`/`Response`
+- Conversational memory lives in `generation/conversation/`; attachments in `foundation/attachments/`
+- Prompt templates are data under `foundation/prompts/`; no network I/O in the loader beyond logging
 - API keys only via env / Settings — never hardcode

@@ -15,10 +15,15 @@ wheels/
 htmlcov/
 coverage.xml
 
+# CAG stress fixtures (regenerate PDFs; results.csv is a deliverable)
+evals/stress/fixtures/*.pdf
+
 # Environment / secrets
 .env
 .env.local
 .env.*.local
+.streamlit/secrets.toml
+.streamlit/credentials.toml
 
 # IDE / OS
 .idea/

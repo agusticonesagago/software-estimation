@@ -38,7 +38,8 @@ On every commit:
 
 | Layer | Path | Focus |
 |---|---|---|
-| Unit | `tests/unit/` | schemas, settings, CAG, LLM parser |
+| Unit | `tests/unit/` | schemas, settings, LLM helpers |
+| Prompts | `tests/prompts/` | Jinja render (no LLM) |
 | Integration | `tests/integration/` | TestClient, mocked LLM, logging |
 | E2E | `tests/e2e/` | docs, health, `/` redirect |
 
@@ -46,7 +47,7 @@ No real OpenAI/Anthropic calls in CI.
 
 ## CI (GitHub Actions)
 
-`.github/workflows/ci.yml` on push/PR to `master`:
+`.github/workflows/ci.yml` on push/PR to `master` or `session_*`:
 
 1. `uv sync --group dev` + `pytest`
 2. Docker build
@@ -54,18 +55,17 @@ No real OpenAI/Anthropic calls in CI.
 
 ## GitHub Flow + Conventional Commits
 
-- Short branches → PR → green CI → merge to `master`
+- One branch per session (`session_2`, `session_3`, …) → green CI → email TA with the branch URL
 - Messages: `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`, …
 
 Example: `docs: add project documentation under docs/`
 
 ## Cursor rules
 
-Under `.cursor/rules/` (always-on / by glob): English-only code, repo structure, Sphinx docstrings, OpenAPI/Swagger, mandatory tests, Django/Python security, best practices, I/O logging, Conventional Commits.
+Under `.cursor/rules/` (always-on / by glob): English-only code, repo structure, Sphinx docstrings, OpenAPI/Swagger, mandatory tests, FastAPI/Python security, best practices, I/O logging, Conventional Commits.
 
-## Adding a CAG example
+## Adding a few-shot example
 
-1. Append a dict to `ESTIMATION_EXAMPLES` in `app/context/examples.py` with
-   `meeting_summary` and `estimation` (domain meeting text may stay in Spanish)
-2. `load_cag_examples_markdown()` joins them automatically with CAG delimiters
-3. No service changes unless you change delimiter format
+1. Edit `app/foundation/prompts/estimation/<version>/examples.j2` (or add a new `vN/` set)
+2. Keep examples plausible and free of secrets
+3. Cover the change with a fast test under `tests/prompts/` (no LLM calls)
