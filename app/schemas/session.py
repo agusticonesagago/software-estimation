@@ -77,12 +77,12 @@ class TurnObserved(BaseModel):
     anchors_count: int = Field(
         default=0,
         ge=0,
-        description="Anchor count (0 until summarizer/anchors land in a later module).",
+        description="Number of messages promoted to durable anchors.",
     )
     summary_chars: int = Field(
         default=0,
         ge=0,
-        description="Summary size (0 until cumulative summarizer lands).",
+        description="Character length of the cumulative conversation summary.",
     )
     tokens_in: int | None = Field(
         default=None,
@@ -106,7 +106,7 @@ class TurnObserved(BaseModel):
     )
     last_resolved_tier: str | None = Field(
         default=None,
-        description="Dynamic tier id when present; ``null`` in this CAG baseline.",
+        description="Audience tier resolved for this turn (executive/pm/developer/default).",
     )
 
 
@@ -155,7 +155,8 @@ class SessionSnapshotResponse(BaseModel):
                     "turn_count": 2,
                     "anchors_count": 0,
                     "summary_chars": 0,
-                    "last_resolved_tier": None,
+                    "last_resolved_tier": "default",
+                    "last_tier_rule": "default",
                     "project_metadata": {
                         "project_name": "Inventory Hub",
                         "assumed_team_size": 3,
@@ -196,16 +197,28 @@ class SessionSnapshotResponse(BaseModel):
     anchors_count: int = Field(
         default=0,
         ge=0,
-        description="Always 0 in this baseline (no anchors yet).",
+        description="Messages currently stored as durable anchors.",
     )
     summary_chars: int = Field(
         default=0,
         ge=0,
-        description="Always 0 in this baseline (no cumulative summary yet).",
+        description="Length of the rolling conversation summary text.",
     )
     last_resolved_tier: str | None = Field(
         default=None,
-        description="Always null in this baseline (no dynamic tier yet).",
+        description="Last audience tier resolved for the session.",
+    )
+    last_tier_rule: str | None = Field(
+        default=None,
+        description="Name of the tier rule that fired (for explainability).",
+    )
+    summary: str | None = Field(
+        default=None,
+        description="Rolling conversation summary after compression, if any.",
+    )
+    anchors: list[str] = Field(
+        default_factory=list,
+        description="Durable anchor message contents retained outside the window.",
     )
     project_metadata: ProjectMetadata = Field(
         ...,

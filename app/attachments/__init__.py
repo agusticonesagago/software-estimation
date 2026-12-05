@@ -1,19 +1,23 @@
-"""Attachment handling for conversational estimates (Path A).
-
-Uploads go to the provider Files API / multimodal path — no local
-``pypdf`` / ``python-docx`` extraction in this baseline.
-"""
+"""Attachment handling: Path A (Files API) and Path B (local extract)."""
 
 from app.attachments.extractor import (
+    AttachmentExtractionError,
     AttachmentValidationError,
+    UnsupportedAttachmentError,
     UploadedAttachment,
+    enrich_transcript,
+    extract_text,
     upload_attachments,
     validate_attachment,
 )
 
 __all__ = [
+    "AttachmentExtractionError",
     "AttachmentValidationError",
+    "UnsupportedAttachmentError",
     "UploadedAttachment",
+    "enrich_transcript",
+    "extract_text",
     "upload_attachments",
     "validate_attachment",
 ]

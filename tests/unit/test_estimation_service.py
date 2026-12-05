@@ -85,7 +85,7 @@ def test_estimate_conversational_updates_session_memory() -> None:
         "app.services.estimation.render_estimation_prompt",
         return_value=("sys", "usr"),
     ):
-        text, result = service.estimate_conversational(
+        text, result, observation = service.estimate_conversational(
             session,
             transcript="We need a portal called Acme Portal with FastAPI.",
             prompt_version="v1",
@@ -93,6 +93,8 @@ def test_estimate_conversational_updates_session_memory() -> None:
 
     assert text == fake.estimation
     assert result is fake
+    assert observation.turn_index == 1
+    assert observation.last_resolved_tier is not None
     assert session.history.turn_count == 1
-    assert session.metadata.project_name is not None or session.metadata.tech_stack
+    assert session.metadata.project_name is not None or session.metadata.mentioned_technologies
     llm.generate_from_messages.assert_called_once()

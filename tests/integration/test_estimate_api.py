@@ -86,7 +86,14 @@ def test_estimate_returns_text_when_llm_succeeds(
     payload = response.json()
     assert payload["text"].startswith("## Estimation:")
     assert payload["prompt_version"] == "v1"
-    assert set(payload.keys()) == {"text", "prompt_version"}
+    assert set(payload.keys()) == {
+        "text",
+        "prompt_version",
+        "cached",
+        "cache_hit_kind",
+    }
+    assert payload["cached"] is False
+    assert payload["cache_hit_kind"] == "none"
     render_mock.assert_called_once()
     assert render_mock.call_args.kwargs["version"] == "v1"
     assert (

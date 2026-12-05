@@ -20,7 +20,9 @@ software-estimation/
 │   ├── sessions/               # Conversational memory package
 │   │   ├── models.py           # Session, history, ProjectMetadata
 │   │   ├── store.py            # In-process SessionStore
-│   │   └── metadata_extractor.py  # Heuristic regex metadata refresh
+│   │   ├── metadata_extractor.py  # Heuristic regex metadata refresh
+│   │   ├── tier_resolver.py    # Audience tier from transcript/metadata
+│   │   └── compression/        # anchors + cumulative summary + policy
 │   ├── attachments/            # Path A uploads (Files API / multimodal)
 │   │   └── extractor.py
 │   ├── services/               # Business / LLM logic (no HTTP)
@@ -29,9 +31,10 @@ software-estimation/
 │   │   └── pricing.py
 │   ├── embedding_pipeline/     # RAG / chunk + embed (session_8)
 │   ├── db/                     # SQLAlchemy / pgvector
-│   ├── prompts/                # Versioned Jinja2 estimation templates
-│   │   ├── loader.py           # render_estimation_prompt(request, version)
-│   │   └── estimation/v1|v2/   # system.j2, user.j2, examples.j2
+│   ├── prompts/                # Versioned Jinja2 templates
+│   │   ├── loader.py
+│   │   ├── estimation/v1|v2/
+│   │   └── conversation_summary/v1/
 │   └── schemas/                # Pydantic request/response models
 │       ├── estimation.py
 │       ├── session.py

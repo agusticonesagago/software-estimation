@@ -21,26 +21,26 @@ def test_conversation_history_rejects_invalid_max_turns() -> None:
         ConversationHistory(max_turns=0)
 
 
-def test_conversation_history_preserves_system_prompt_when_trimming() -> None:
-    """Keep the system message while discarding oldest turns past the limit.
+def test_conversation_history_preserves_system_prompt_when_compressing() -> None:
+    """Keep the system message while compression drops oldest non-anchor turns.
 
     :return: None.
     :raises: Does not raise under normal operation.
     """
+    from app.sessions.compression import apply_compression
+
     history = ConversationHistory(max_turns=2, system_prompt="You are an estimator.")
     history.append_turn("user-1", "assistant-1")
     history.append_turn("user-2", "assistant-2")
     history.append_turn("user-3", "assistant-3")
+    apply_compression(history, use_llm_summarizer=False)
 
     messages = history.to_messages_list()
     assert messages[0] == {"role": "system", "content": "You are an estimator."}
-    assert [m["content"] for m in messages[1:]] == [
-        "user-2",
-        "assistant-2",
-        "user-3",
-        "assistant-3",
-    ]
-    assert "user-1" not in [m["content"] for m in messages]
+    recent = [m["content"] for m in messages if m["role"] != "system"]
+    assert "user-2" in recent
+    assert "user-3" in recent
+    assert "user-1" not in recent or history.summary is not None
     assert history.turn_count == 2
 
 

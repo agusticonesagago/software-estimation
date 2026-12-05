@@ -1,0 +1,19 @@
+<original_transcript>
+{{ transcript }}
+</original_transcript>
+
+<project_metadata>
+- project_name: {{ metadata.project_name or "unknown" }}
+- assumed_team_size: {{ metadata.assumed_team_size or "unknown" }}
+{% if metadata.mentioned_technologies %}- mentioned_technologies: {{ metadata.mentioned_technologies | join(", ") }}
+{% else %}- mentioned_technologies: none
+{% endif %}- agreed_scope: {{ metadata.agreed_scope or "not yet agreed" }}
+</project_metadata>
+
+<resolved_tier>{{ tier }}</resolved_tier>
+
+<estimation_under_review>
+{{ estimation_text }}
+</estimation_under_review>
+
+Audit this estimation and return the JSON object only.

@@ -529,11 +529,17 @@ async def run_stress(config: RunnerConfig) -> list[dict[str, Any]]:
                             prior_facts.append(turn.fact_to_remember)
 
     if config.dry_run:
+        import os
+
+        from app.config import get_settings
         from app.main import app
         from app.schemas.llm import LLMResult
         from app.attachments import UploadedAttachment
         from app.sessions import session_store
 
+        # Dry-run still mocks Path A uploads; force that strategy for the matrix.
+        os.environ["ATTACHMENT_PATH"] = "a"
+        get_settings.cache_clear()
         session_store.clear()
 
         def _fake_generate(*_args: Any, **kwargs: Any) -> LLMResult:

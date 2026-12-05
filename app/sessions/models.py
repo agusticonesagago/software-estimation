@@ -1,7 +1,8 @@
 """In-process data structures for the conversational estimator.
 
 ``ProjectMetadata`` is durable memory injected into the system prompt.
-``ConversationHistory`` is the sliding chat window. ``Session`` binds both.
+``ConversationHistory`` is the sliding chat window plus optional summary and
+anchors from compression. ``Session`` binds both.
 """
 
 from __future__ import annotations
@@ -57,11 +58,13 @@ SystemPromptRenderer = Callable[[ProjectMetadata], str]
 
 
 class ConversationHistory:
-    """Bounded chat history with a sliding window over user/assistant turns.
+    """Bounded chat history with summary + anchors + sliding recent turns.
 
-    The system prompt is an invariant: trimming never removes it. A *turn* is
-    one user message plus one assistant message. When the number of turns
-    exceeds ``max_turns``, the oldest user/assistant pairs are discarded.
+    ``append`` is a pure data operation. Eviction / anchor promotion / summary
+    updates happen in ``app.sessions.compression`` after each conversational
+    turn. ``to_messages_list`` order is:
+
+    ``[system?] + [summary envelope?] + anchors + recent turns``
     """
 
     def __init__(
@@ -71,7 +74,7 @@ class ConversationHistory:
     ) -> None:
         """Create an empty history with an optional system prompt.
 
-        :arg max_turns: Maximum user/assistant pairs to retain.
+        :arg max_turns: Maximum user/assistant pairs retained in the window.
         :arg system_prompt: Initial system content; omit or empty to leave unset.
         :return: None.
         :raises ValueError: If ``max_turns`` is less than 1.
@@ -80,13 +83,15 @@ class ConversationHistory:
             raise ValueError("max_turns must be >= 1")
         self._max_turns = max_turns
         self._system: ChatMessage | None = None
-        self._turns: list[ChatMessage] = []
+        self.messages: list[ChatMessage] = []
+        self.anchors: list[ChatMessage] = []
+        self.summary: str | None = None
         if system_prompt:
             self.set_system_prompt(system_prompt)
 
     @property
     def max_turns(self) -> int:
-        """Maximum number of user/assistant pairs retained.
+        """Maximum number of user/assistant pairs retained in the window.
 
         :return: Configured turn limit.
         :raises: Does not raise under normal operation.
@@ -95,15 +100,12 @@ class ConversationHistory:
 
     @property
     def turn_count(self) -> int:
-        """Number of complete user/assistant pairs currently stored.
+        """Number of complete user/assistant pairs currently in the window.
 
-        Incomplete trailing messages (e.g. a lone user message) count as a
-        partial turn via ceiling division of non-system messages.
-
-        :return: Approximate turn count used for the sliding window.
+        :return: Approximate turn count from recent messages only.
         :raises: Does not raise under normal operation.
         """
-        return (len(self._turns) + 1) // 2
+        return (len(self.messages) + 1) // 2
 
     def set_system_prompt(self, content: str) -> None:
         """Replace the invariant system prompt.
@@ -118,7 +120,7 @@ class ConversationHistory:
         self._system = ChatMessage(role="system", content=text)
 
     def append(self, role: MessageRole, content: str) -> None:
-        """Append a user or assistant message and apply the sliding window.
+        """Append a user or assistant message (no eviction here).
 
         :arg role: Message role; must be ``user`` or ``assistant``.
         :arg content: Message body.
@@ -130,11 +132,10 @@ class ConversationHistory:
         text = content.strip()
         if not text:
             raise ValueError("message content must be non-empty")
-        self._turns.append(ChatMessage(role=role, content=text))
-        self._trim()
+        self.messages.append(ChatMessage(role=role, content=text))
 
     def append_turn(self, user: str, assistant: str) -> None:
-        """Append a complete user/assistant turn and trim if needed.
+        """Append a complete user/assistant turn without compressing.
 
         :arg user: User message content.
         :arg assistant: Assistant reply content.
@@ -152,37 +153,31 @@ class ConversationHistory:
     ) -> list[dict[str, str]]:
         """Return messages ready for a chat-completions API call.
 
-        When ``render_system`` is provided, the system prompt is regenerated
-        from ``project_metadata`` (durable memory) and stored as the invariant
-        system message before building the list. Prior user/assistant turns in
-        the sliding window follow. Trimming never drops the system message.
-
         :arg project_metadata: Current session facts used to rebuild system text.
         :arg render_system: Callable ``ProjectMetadata -> system prompt``.
-        :return: List of ``{"role", "content"}`` dicts (system first when set).
+        :return: List of ``{"role", "content"}`` dicts.
         :raises ValueError: If ``render_system`` returns an empty system prompt.
         """
         if render_system is not None:
             self.set_system_prompt(render_system(project_metadata or ProjectMetadata()))
-        messages: list[dict[str, str]] = []
+        out: list[dict[str, str]] = []
         if self._system is not None:
-            messages.append({"role": self._system.role, "content": self._system.content})
-        messages.extend({"role": m.role, "content": m.content} for m in self._turns)
-        return messages
-
-    def _trim(self) -> None:
-        """Drop oldest user/assistant pairs until within ``max_turns``.
-
-        :return: None.
-        :raises: Does not raise under normal operation.
-        """
-        max_messages = self._max_turns * 2
-        overflow = len(self._turns) - max_messages
-        if overflow <= 0:
-            return
-        # Drop whole pairs from the front (2 messages per turn).
-        drop = overflow if overflow % 2 == 0 else overflow + 1
-        self._turns = self._turns[drop:]
+            out.append({"role": self._system.role, "content": self._system.content})
+        if self.summary:
+            out.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "[Earlier conversation summary — the recent turns "
+                        "below are the live thread]\n"
+                        + self.summary
+                    ),
+                }
+            )
+        for anchor in self.anchors:
+            out.append({"role": anchor.role, "content": anchor.content})
+        out.extend({"role": m.role, "content": m.content} for m in self.messages)
+        return out
 
 
 @dataclass
@@ -194,4 +189,5 @@ class Session:
     metadata: ProjectMetadata = field(default_factory=ProjectMetadata)
     turn_index: int = 0
     last_turn_observed: dict[str, object] | None = None
-
+    last_resolved_tier: str | None = None
+    last_tier_rule: str | None = None

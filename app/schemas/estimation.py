@@ -185,6 +185,14 @@ class EstimationResponse(BaseModel):
         description="Prompt template version used to build system/user messages.",
         examples=["v1"],
     )
+    cached: bool = Field(
+        default=False,
+        description="True when served from exact or semantic cache (one-shot path).",
+    )
+    cache_hit_kind: str = Field(
+        default="none",
+        description="``none`` | ``exact`` | ``semantic`` for the one-shot path.",
+    )
 
 
 class HealthResponse(BaseModel):

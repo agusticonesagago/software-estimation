@@ -15,19 +15,23 @@ from fastapi import (
 )
 
 from app.attachments import (
+    AttachmentExtractionError,
     AttachmentValidationError,
+    UnsupportedAttachmentError,
     UploadedAttachment,
+    enrich_transcript,
+    extract_text,
     upload_attachments,
 )
 from app.config import get_settings
 from app.dependencies import get_estimation_service, get_session_store
 from app.logging_config import get_tracer_logger
+from app.schemas.acb import ACBResponse
 from app.schemas.estimation import (
     DEFAULT_PROMPT_VERSION,
     ErrorResponse,
     PromptVersion,
 )
-from app.schemas.llm import LLMResult
 from app.schemas.session import (
     CreateSessionResponse,
     SessionEstimateResponse,
@@ -45,54 +49,13 @@ _MAX_TRANSCRIPT_LENGTH = 2000
 
 
 def _messages_in_window(session: Session) -> int:
-    """Count messages retained in the sliding window (system + turns).
+    """Count messages retained after compression (system + summary + anchors + turns).
 
     :arg session: Active session.
     :return: Message count including system when set.
     :raises: Does not raise under normal operation.
     """
     return len(session.history.to_messages_list())
-
-
-def _record_turn_observed(
-    *,
-    session: Session,
-    transcript: str,
-    attachment_bytes: int,
-    result: LLMResult,
-) -> TurnObserved:
-    """Build, store, and log a unified ``turn_observed`` event.
-
-    Fields not yet implemented in this CAG baseline are filled with neutral
-    defaults: ``anchors_count=0``, ``summary_chars=0``, ``cache_hit_kind="none"``,
-    ``last_resolved_tier=None``.
-
-    :arg session: Session being updated.
-    :arg transcript: User transcript for this turn.
-    :arg attachment_bytes: Sum of raw attachment sizes.
-    :arg result: LLM result with tokens / latency / cost.
-    :return: The recorded ``TurnObserved`` model.
-    :raises: Does not raise under normal operation.
-    """
-    session.turn_index += 1
-    observation = TurnObserved(
-        turn_index=session.turn_index,
-        session_id=session.session_id,
-        enriched_transcript_chars=len(transcript) + attachment_bytes,
-        attachments_total_chars=attachment_bytes,
-        messages_in_window=_messages_in_window(session),
-        anchors_count=0,
-        summary_chars=0,
-        tokens_in=result.prompt_tokens,
-        tokens_out=result.completion_tokens,
-        cost_usd=result.cost_usd,
-        latency_ms=result.latency_ms,
-        cache_hit_kind="none",
-        last_resolved_tier=None,
-    )
-    session.last_turn_observed = observation.model_dump()
-    _trace.info("turn_observed", **observation.model_dump())
-    return observation
 
 
 @router.post(
@@ -143,9 +106,9 @@ def create_session(
     summary="Inspect a session snapshot",
     description=(
         "Debug/stress endpoint: returns ``project_metadata``, sliding-window "
-        "sizes, and the last ``turn_observed`` payload so runners can evaluate "
-        "metrics without scraping logs. Anchors/summary/tier are always empty "
-        "in this baseline."
+        "sizes, anchors/summary/tier after compression, and the last "
+        "``turn_observed`` payload so runners can evaluate metrics without "
+        "scraping logs."
     ),
     response_description="In-memory session snapshot.",
     responses={
@@ -183,9 +146,12 @@ def get_session(
         session_id=session.session_id,
         message_count=_messages_in_window(session),
         turn_count=session.history.turn_count,
-        anchors_count=0,
-        summary_chars=0,
-        last_resolved_tier=None,
+        anchors_count=len(session.history.anchors),
+        summary_chars=len(session.history.summary or ""),
+        last_resolved_tier=session.last_resolved_tier,
+        last_tier_rule=session.last_tier_rule,
+        summary=session.history.summary,
+        anchors=[message.content for message in session.history.anchors],
         project_metadata=session.metadata,
         last_turn_observed=last,
     )
@@ -198,10 +164,10 @@ def get_session(
     summary="Multi-turn estimate with optional attachments",
     description=(
         "Accepts ``multipart/form-data`` with ``transcript`` and optional "
-        "``attachments`` (PDF / Office / text). Attachments use **Path A**: "
-        "upload to the provider Files API (OpenAI) or multimodal file blocks "
-        "(Anthropic PDF) — no local ``pypdf`` extraction. Emits a single "
-        "``turn_observed`` structlog event per successful turn."
+        "``attachments`` (PDF / DOCX / text). Default **Path B**: local text "
+        "extraction (``pypdf`` / ``python-docx``) concatenated into the "
+        "transcript. Set ``ATTACHMENT_PATH=a`` for provider Files API. Emits "
+        "``turn_observed`` from the estimation conductor."
     ),
     response_description="Free-text estimation plus prompt version.",
     responses={
@@ -240,7 +206,7 @@ async def estimate_session(
     ],
     attachments: Annotated[
         list[UploadFile] | None,
-        File(description="Optional complementary documents (Path A)."),
+        File(description="Optional complementary documents (Path B by default)."),
     ] = None,
     prompt_version: Annotated[
         PromptVersion,
@@ -256,10 +222,10 @@ async def estimate_session(
 
     :arg session_id: UUID from ``POST /sessions``.
     :arg transcript: User transcript for this turn.
-    :arg attachments: Optional uploaded files (Path A).
-    :arg prompt_version: Template directory version.
     :arg store: Injected in-process session store.
     :arg estimation_service: Injected estimation conductor.
+    :arg attachments: Optional uploaded files.
+    :arg prompt_version: Template directory version.
     :return: Free-text estimation and prompt version.
     :raises HTTPException: 404 unknown session, 422 bad input, 502 provider errors.
     """
@@ -285,25 +251,19 @@ async def estimate_session(
         prompt_version=version,
     )
 
-    settings = get_settings()
-    uploaded: list[UploadedAttachment] = []
-    attachment_bytes = 0
     try:
-        raw_files: list[tuple[str, bytes, str | None]] = []
-        for upload in upload_list:
-            data = await upload.read()
-            attachment_bytes += len(data)
-            raw_files.append(
-                (upload.filename or "attachment.bin", data, upload.content_type)
-            )
-        uploaded = upload_attachments(files=raw_files, settings=settings)
-        _text, result = estimation_service.estimate_conversational(
-            session,
+        enriched, attachment_chars, uploaded = await _prepare_attachments(
             transcript=transcript,
+            uploads=upload_list,
+        )
+        _text, result, observation = estimation_service.estimate_conversational(
+            session,
+            transcript=enriched,
             prompt_version=version,
             attachments=uploaded,
+            attachment_bytes=attachment_chars,
         )
-    except AttachmentValidationError as exc:
+    except (AttachmentValidationError, AttachmentExtractionError) as exc:
         _trace.info(
             "session_estimate.attachment_rejected",
             request_id=request_id,
@@ -327,12 +287,6 @@ async def estimate_session(
             detail=f"LLM provider error: {exc}",
         ) from exc
 
-    observation = _record_turn_observed(
-        session=session,
-        transcript=transcript,
-        attachment_bytes=attachment_bytes,
-        result=result,
-    )
     response = SessionEstimateResponse(
         text=result.estimation,
         prompt_version=version,
@@ -356,3 +310,149 @@ async def estimate_session(
         cost_usd=result.cost_usd,
     )
     return response
+
+
+async def _prepare_attachments(
+    *,
+    transcript: str,
+    uploads: list[UploadFile],
+) -> tuple[str, int, list[UploadedAttachment]]:
+    """Apply Path B (default) or Path A attachment handling.
+
+    :arg transcript: Raw user transcript.
+    :arg uploads: Optional multipart files.
+    :return: Enriched transcript, attachment char/byte count, Path A uploads.
+    :raises AttachmentValidationError: Path A validation failure.
+    :raises AttachmentExtractionError: Path B extraction failure.
+    """
+    settings = get_settings()
+    path = (settings.attachment_path or "b").strip().lower()
+    if not uploads:
+        return transcript, 0, []
+
+    raw_files: list[tuple[str, bytes, str | None]] = []
+    for upload in uploads:
+        data = await upload.read()
+        raw_files.append(
+            (upload.filename or "attachment.bin", data, upload.content_type)
+        )
+
+    if path == "a":
+        uploaded = upload_attachments(files=raw_files, settings=settings)
+        return transcript, sum(len(raw) for _name, raw, _mime in raw_files), uploaded
+
+    extracted: list[tuple[str, str]] = []
+    total_chars = 0
+    for filename, raw, _mime in raw_files:
+        try:
+            text = extract_text(
+                filename=filename,
+                content=raw,
+                max_chars=settings.max_attachment_chars,
+            )
+        except UnsupportedAttachmentError as exc:
+            raise AttachmentExtractionError(exc.filename, exc.message) from exc
+        if text:
+            extracted.append((filename, text))
+            total_chars += len(text)
+    enriched = enrich_transcript(transcript=transcript, attachments=extracted)
+    return enriched, total_chars, []
+
+
+@router.post(
+    "/sessions/{session_id}/estimate-acb",
+    response_model=ACBResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Multi-turn estimate with Actor-Critic-Boss",
+    description=(
+        "Same multipart contract as ``/estimate``, but routes the draft through "
+        "Critic review and Boss orchestration. Returns an ``acb`` audit trace."
+    ),
+    response_description="Estimation plus ACB trace and project metadata.",
+    responses={
+        status.HTTP_200_OK: {
+            "description": "ACB estimation completed.",
+            "model": ACBResponse,
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Unknown ``session_id``.",
+            "model": ErrorResponse,
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Invalid transcript or attachment.",
+            "model": ErrorResponse,
+        },
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "Upstream LLM failure.",
+            "model": ErrorResponse,
+        },
+    },
+)
+async def estimate_session_acb(
+    session_id: str,
+    transcript: Annotated[
+        str,
+        Form(
+            description="Meeting / project transcript for this turn.",
+            min_length=_MIN_TRANSCRIPT_LENGTH,
+            max_length=_MAX_TRANSCRIPT_LENGTH,
+        ),
+    ],
+    store: Annotated[SessionStore, Depends(get_session_store)],
+    estimation_service: Annotated[
+        EstimationService,
+        Depends(get_estimation_service),
+    ],
+    attachments: Annotated[
+        list[UploadFile] | None,
+        File(description="Optional complementary documents."),
+    ] = None,
+    prompt_version: Annotated[
+        PromptVersion,
+        Query(description="Jinja2 prompt template version."),
+    ] = PromptVersion.V1,
+) -> ACBResponse:
+    """Run a multi-turn estimate through Actor-Critic-Boss.
+
+    :arg session_id: UUID from ``POST /sessions``.
+    :arg transcript: User transcript for this turn.
+    :arg store: Injected session store.
+    :arg estimation_service: Injected estimation conductor.
+    :arg attachments: Optional uploads (Path B by default).
+    :arg prompt_version: Template version.
+    :return: Estimation plus ACB trace.
+    :raises HTTPException: 404/422/502 mapped errors.
+    """
+    session = store.get(session_id)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown session_id: {session_id}",
+        )
+    try:
+        enriched, attachment_chars, _uploaded = await _prepare_attachments(
+            transcript=transcript,
+            uploads=attachments or [],
+        )
+        text, result, observation, trace = estimation_service.estimate_with_acb(
+            session,
+            transcript=enriched,
+            prompt_version=prompt_version.value,
+            attachment_bytes=attachment_chars,
+        )
+    except (AttachmentValidationError, AttachmentExtractionError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM provider error: {exc}",
+        ) from exc
+    return ACBResponse(
+        text=text,
+        prompt_version=prompt_version.value,
+        project_metadata=session.metadata,
+        acb=trace,
+    )

@@ -1,8 +1,8 @@
-"""Path A attachments: upload bytes to the provider Files API (no local extract).
+"""Attachment helpers: Path A (Files API) and Path B (local text extract).
 
-We send documents to the model via the provider rather than parsing them with
-``pypdf`` / ``python-docx``. That keeps extraction quality on the provider side
-and supports mixed document types with less application code.
+Path B uses ``pypdf`` / ``python-docx`` and concatenates extracted text into
+the transcript (course default for conversational estimates). Path A remains
+available for provider-native file uploads.
 """
 
 from __future__ import annotations
@@ -12,9 +12,12 @@ import io
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+import structlog
 from openai import OpenAI
 
 from app.config import LLMProvider, Settings
+
+log = structlog.get_logger()
 
 # Chat Completions is PDF-centric; OpenAI Responses + Files API covers richer types.
 _ALLOWED_EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".xlsx"})
@@ -193,3 +196,129 @@ def _inline_anthropic(
         size_bytes=len(raw),
         file_data_url=data_url,
     )
+
+
+class AttachmentExtractionError(Exception):
+    """Generic Path B extraction failure (corrupt PDF, unreadable DOCX, …)."""
+
+    def __init__(self, filename: str, message: str) -> None:
+        """Store filename and human-readable reason.
+
+        :arg filename: Source attachment name.
+        :arg message: Error detail.
+        :return: None.
+        :raises: Does not raise under normal operation.
+        """
+        super().__init__(message)
+        self.filename = filename
+        self.message = message
+
+
+class UnsupportedAttachmentError(AttachmentExtractionError):
+    """Raised when the file extension is not supported for Path B."""
+
+
+_PATH_B_EXTS = {".pdf", ".docx", ".txt", ".md"}
+
+
+def _extract_pdf(content: bytes) -> str:
+    """Extract text from PDF bytes via ``pypdf``.
+
+    :arg content: Raw PDF bytes.
+    :return: Joined page text.
+    :raises Exception: Propagates parser failures to the caller.
+    """
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(content))
+    parts: list[str] = []
+    for page in reader.pages:
+        try:
+            text = page.extract_text() or ""
+        except Exception as exc:  # noqa: BLE001 - skip bad pages
+            log.warning("pdf_page_extract_failed", error=str(exc)[:200])
+            text = ""
+        if text.strip():
+            parts.append(text)
+    return "\n\n".join(parts)
+
+
+def _extract_docx(content: bytes) -> str:
+    """Extract text from DOCX bytes via ``python-docx``.
+
+    :arg content: Raw DOCX bytes.
+    :return: Joined paragraph text.
+    :raises Exception: Propagates parser failures to the caller.
+    """
+    from docx import Document
+
+    document = Document(io.BytesIO(content))
+    paragraphs = [p.text for p in document.paragraphs if p.text and p.text.strip()]
+    return "\n".join(paragraphs)
+
+
+def extract_text(*, filename: str, content: bytes, max_chars: int) -> str:
+    """Return Path B extracted text truncated to ``max_chars``.
+
+    :arg filename: Original upload filename.
+    :arg content: Raw file bytes.
+    :arg max_chars: Prompt-budget truncation limit.
+    :return: Extracted plain text (possibly empty).
+    :raises UnsupportedAttachmentError: Unknown extension.
+    :raises AttachmentExtractionError: Parser failure.
+    """
+    ext = _extension(filename)
+    if ext not in _PATH_B_EXTS:
+        raise UnsupportedAttachmentError(
+            filename,
+            f"Unsupported attachment extension {ext!r}; "
+            f"supported: {sorted(_PATH_B_EXTS)}",
+        )
+    try:
+        if ext == ".pdf":
+            text = _extract_pdf(content)
+        elif ext == ".docx":
+            text = _extract_docx(content)
+        else:
+            text = content.decode("utf-8", errors="replace")
+    except (UnsupportedAttachmentError, AttachmentExtractionError):
+        raise
+    except Exception as exc:  # noqa: BLE001 - wrap parser errors
+        raise AttachmentExtractionError(
+            filename,
+            f"Failed to extract text from {filename}: {exc}",
+        ) from exc
+
+    text = text.strip()
+    if not text:
+        log.info("attachment_extracted_empty", filename=filename)
+        return ""
+    if len(text) > max_chars:
+        log.info(
+            "attachment_truncated",
+            filename=filename,
+            original_chars=len(text),
+            kept_chars=max_chars,
+        )
+        text = text[:max_chars]
+    return text
+
+
+def enrich_transcript(*, transcript: str, attachments: list[tuple[str, str]]) -> str:
+    """Concatenate transcript with Path B attachment sections.
+
+    :arg transcript: Original user transcript.
+    :arg attachments: ``(filename, extracted_text)`` pairs.
+    :return: Enriched transcript string.
+    :raises: Does not raise under normal operation.
+    """
+    if not attachments:
+        return transcript
+    parts = [transcript.strip()]
+    for filename, text in attachments:
+        if not text:
+            continue
+        parts.append(
+            f"--- attachment: {filename} ---\n{text}\n--- end attachment ---"
+        )
+    return "\n\n".join(parts)

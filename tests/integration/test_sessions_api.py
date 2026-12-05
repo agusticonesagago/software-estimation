@@ -116,4 +116,6 @@ def test_get_session_returns_snapshot_with_last_turn_observed(
     assert observed["cost_usd"] == 0.000045
     assert observed["latency_ms"] == 12.5
     assert observed["cache_hit_kind"] == "none"
-    assert observed["last_resolved_tier"] is None
+    assert observed["last_resolved_tier"] == "default"
+    assert body["last_resolved_tier"] == "default"
+    assert body["last_tier_rule"] == "default"

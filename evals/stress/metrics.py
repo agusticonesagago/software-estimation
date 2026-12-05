@@ -4,9 +4,8 @@ Lives under ``evals/stress/`` (not a legacy ``evals/metrics.py``) because the
 inputs are ``turn_observed`` / session-snapshot shapes from this baseline, not
 an ``EstimationResult`` framework.
 
-``summary`` / ``anchors`` are always empty in the current CAG baseline: when
-``MemoryDriftMetric`` is restricted to those stores it will fail (or report
-empty haystack). Prefer including ``metadata`` until summarizer/anchors land.
+``summary`` / ``anchors`` come from compression once the sliding window
+overflows; early turns still rely mainly on ``project_metadata``.
 """
 
 from __future__ import annotations

@@ -23,7 +23,12 @@ os.environ.setdefault(
 
 from app.config import get_settings  # noqa: E402
 from app.db.session import get_session  # noqa: E402
-from app.dependencies import get_estimation_service, get_llm_service  # noqa: E402
+from app.dependencies import (  # noqa: E402
+    get_estimation_service,
+    get_exact_cache,
+    get_llm_service,
+    get_semantic_cache,
+)
 from app.main import app  # noqa: E402
 from app.schemas.estimation import MIN_DESCRIPTION_LENGTH  # noqa: E402
 from app.sessions import session_store  # noqa: E402
@@ -39,10 +44,14 @@ def _clear_settings_cache() -> None:
     get_settings.cache_clear()
     get_llm_service.cache_clear()
     get_estimation_service.cache_clear()
+    get_exact_cache.cache_clear()
+    get_semantic_cache.cache_clear()
     yield
     get_settings.cache_clear()
     get_llm_service.cache_clear()
     get_estimation_service.cache_clear()
+    get_exact_cache.cache_clear()
+    get_semantic_cache.cache_clear()
 
 
 @pytest.fixture(autouse=True)

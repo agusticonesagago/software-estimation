@@ -30,6 +30,21 @@ async def _create_session(client: AsyncClient) -> str:
     return response.json()["session_id"]
 
 
+
+@pytest.fixture(autouse=True)
+def _force_path_a_for_legacy_mocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep legacy Path A mocks valid while default attachment path is B.
+
+    :arg monkeypatch: Pytest monkeypatch fixture.
+    :return: None.
+    :raises: Does not raise under normal operation.
+    """
+    monkeypatch.setenv("ATTACHMENT_PATH", "a")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
 @pytest.mark.asyncio
 async def test_async_session_metadata_updates_across_two_requests(
     async_client: AsyncClient,

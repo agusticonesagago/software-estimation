@@ -89,3 +89,86 @@ def render_estimation_prompt(
     )
 
     return system, user
+
+
+def render_conversation_summary_prompt(
+    *,
+    previous_summary: str | None,
+    evicted: list[object],
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render prompts used by the cumulative conversation summarizer.
+
+    :arg previous_summary: Prior rolling summary text, if any.
+    :arg evicted: Message-like objects with ``role`` and ``content``.
+    :arg version: Template directory under ``conversation_summary/``.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If the version directory or templates are missing.
+    """
+    version_dir = _PROMPTS_ROOT / "conversation_summary" / version
+    if not version_dir.is_dir():
+        raise ValueError(f"Unknown conversation_summary version: {version}")
+
+    env = Environment(
+        loader=FileSystemLoader(str(version_dir)),
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        autoescape=False,
+    )
+    context = {
+        "previous_summary": previous_summary or "",
+        "evicted": evicted,
+    }
+    try:
+        system = env.get_template("system.j2").render(**context).strip()
+        user = env.get_template("user.j2").render(**context).strip()
+    except TemplateNotFound as exc:
+        raise ValueError(
+            f"Missing conversation_summary template for version {version}: {exc.name}"
+        ) from exc
+    return system, user
+
+
+def render_critic_prompt(
+    *,
+    transcript: str,
+    metadata: ProjectMetadata,
+    tier: str,
+    estimation_text: str,
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render Critic system/user prompts for free-text audit.
+
+    :arg transcript: Original user transcript.
+    :arg metadata: Durable project metadata.
+    :arg tier: Resolved audience tier value.
+    :arg estimation_text: Actor estimation under review.
+    :arg version: Critic template version directory.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If templates are missing.
+    """
+    version_dir = _PROMPTS_ROOT / "critic" / version
+    if not version_dir.is_dir():
+        raise ValueError(f"Unknown critic prompt version: {version}")
+    env = Environment(
+        loader=FileSystemLoader(str(version_dir)),
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        autoescape=False,
+    )
+    context = {
+        "transcript": transcript,
+        "metadata": metadata,
+        "tier": tier,
+        "estimation_text": estimation_text,
+    }
+    try:
+        system = env.get_template("system.j2").render(**context).strip()
+        user = env.get_template("user.j2").render(**context).strip()
+    except TemplateNotFound as exc:
+        raise ValueError(
+            f"Missing critic template for version {version}: {exc.name}"
+        ) from exc
+    return system, user

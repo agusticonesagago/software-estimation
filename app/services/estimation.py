@@ -1,13 +1,14 @@
-"""Pipeline orchestrator for one-shot and conversational estimates.
-
-Routers stay thin: HTTP validation, logging, and error mapping. Prompt
-render + LLM (+ session memory updates) live here.
-"""
+"""Pipeline orchestrator for one-shot and conversational estimates."""
 
 from __future__ import annotations
 
 from app.attachments.extractor import UploadedAttachment
+from app.cache.semantic import EstimationSemanticCache
+from app.config import get_settings
+from app.logging_config import get_tracer_logger
 from app.prompts.loader import render_estimation_prompt
+from app.schemas.acb import BossTrace
+from app.schemas.critic import CriticFeedback
 from app.schemas.estimation import (
     DetailLevel,
     EstimationRequest,
@@ -16,33 +17,53 @@ from app.schemas.estimation import (
     ProjectType,
 )
 from app.schemas.llm import LLMResult
+from app.schemas.session import TurnObserved
+from app.services.boss import Boss
+from app.services.cache import EstimationCache
+from app.services.critic import Critic
 from app.services.llm_service import LLMService, generate_estimation
+from app.sessions.compression import apply_compression
 from app.sessions.metadata_extractor import merge_project_metadata
 from app.sessions.models import ProjectMetadata, Session
+from app.sessions.tier_resolver import Tier, resolve_tier
+
+_trace = get_tracer_logger()
 
 
 class EstimationService:
-    """Compose prompts + LLM (+ conversation) for estimation use cases.
-
-    :ivar llm_service: Provider wrapper used for message-based calls.
-    :ivar default_prompt_version: Fallback Jinja template version.
-    """
+    """Compose prompts + LLM (+ caches / compression / optional ACB)."""
 
     def __init__(
         self,
         *,
         llm_service: LLMService | None = None,
+        exact_cache: EstimationCache | None = None,
+        semantic_cache: EstimationSemanticCache | None = None,
         default_prompt_version: str = "v1",
+        use_llm_summarizer: bool | None = None,
     ) -> None:
-        """Wire collaborators for one-shot and conversational estimates.
+        """Wire collaborators for estimation pipelines.
 
-        :arg llm_service: Optional pre-built LLM wrapper (tests / DI).
-        :arg default_prompt_version: Prompt directory used when callers omit one.
+        :arg llm_service: Optional pre-built LLM wrapper.
+        :arg exact_cache: Exact-match cache (defaults to in-memory).
+        :arg semantic_cache: Optional semantic cache.
+        :arg default_prompt_version: Fallback Jinja template version.
+        :arg use_llm_summarizer: Override summarizer LLM usage.
         :return: None.
         :raises: Does not raise under normal operation.
         """
+        settings = get_settings()
         self.llm_service = llm_service or LLMService()
+        self.exact_cache = exact_cache or EstimationCache()
+        self.semantic_cache = semantic_cache
         self.default_prompt_version = default_prompt_version
+        self.use_llm_summarizer = (
+            settings.compression_use_llm_summarizer
+            if use_llm_summarizer is None
+            else use_llm_summarizer
+        )
+        self.anchor_detection_mode = settings.anchor_detection_mode
+        self.boss_max_iterations = settings.boss_max_iterations
 
     def estimate(
         self,
@@ -50,17 +71,79 @@ class EstimationService:
         *,
         prompt_version: str | None = None,
     ) -> tuple[EstimationResponse, LLMResult]:
-        """Run the one-shot estimation pipeline.
+        """Run the one-shot estimation pipeline with exact then semantic cache.
 
         :arg request: Typed estimation request.
-        :arg prompt_version: Jinja template version (``v1`` / ``v2``).
-        :return: API response plus raw LLM result (tokens / cost).
-        :raises Exception: Propagates prompt or provider failures to the caller.
+        :arg prompt_version: Jinja template version.
+        :return: API response plus raw LLM result (synthetic on cache hit).
+        :raises Exception: Propagates prompt or provider failures.
         """
         version = prompt_version or self.default_prompt_version
         system, user = render_estimation_prompt(request, version=version)
+        settings = get_settings()
+        model = settings.resolved_model
+        cache_key = EstimationCache.make_key(
+            system_prompt=system,
+            user_message=user,
+            model=model,
+            prompt_version=version,
+        )
+        cached = self.exact_cache.get(cache_key)
+        if cached and isinstance(cached.get("text"), str):
+            result = LLMResult(
+                estimation=cached["text"],
+                provider=str(cached.get("provider", "cache")),
+                model=str(cached.get("model", model)),
+                prompt_tokens=0,
+                completion_tokens=0,
+                latency_ms=0.0,
+                cost_usd=0.0,
+            )
+            response = EstimationResponse(
+                text=cached["text"],
+                prompt_version=version,
+                cached=True,
+                cache_hit_kind="exact",
+            )
+            return response, result
+
+        if self.semantic_cache is not None:
+            semantic_text = self.semantic_cache.lookup(request, version)
+            if semantic_text is not None:
+                result = LLMResult(
+                    estimation=semantic_text,
+                    provider="cache",
+                    model=model,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    latency_ms=0.0,
+                    cost_usd=0.0,
+                )
+                response = EstimationResponse(
+                    text=semantic_text,
+                    prompt_version=version,
+                    cached=True,
+                    cache_hit_kind="semantic",
+                )
+                return response, result
+
         result = generate_estimation(system, user)
-        response = EstimationResponse(text=result.estimation, prompt_version=version)
+        self.exact_cache.set(
+            cache_key,
+            {
+                "text": result.estimation,
+                "provider": result.provider,
+                "model": result.model,
+            },
+        )
+        if self.semantic_cache is not None:
+            self.semantic_cache.store(request, result.estimation, version)
+        response = EstimationResponse(
+            text=result.estimation,
+            prompt_version=version,
+            cached=False,
+            cache_hit_kind="none",
+        )
         return response, result
 
     def estimate_conversational(
@@ -70,41 +153,56 @@ class EstimationService:
         transcript: str,
         prompt_version: str | None = None,
         attachments: list[UploadedAttachment] | None = None,
-    ) -> tuple[str, LLMResult]:
-        """Run one multi-turn estimate against an in-memory session.
-
-        Updates ``session.metadata`` and appends the turn to the sliding
-        history. Callers (HTTP layer) own logging and ``turn_observed``.
+        attachment_bytes: int = 0,
+        tier: Tier | None = None,
+    ) -> tuple[str, LLMResult, TurnObserved]:
+        """Run one multi-turn estimate (no exact/semantic cache by design).
 
         :arg session: Mutable conversation session.
-        :arg transcript: User transcript for this turn.
+        :arg transcript: User transcript (may already include Path B text).
         :arg prompt_version: Jinja template version.
-        :arg attachments: Optional Path-A uploads already validated.
-        :return: Assistant estimation text and raw LLM result.
-        :raises Exception: Propagates prompt or provider failures to the caller.
+        :arg attachments: Optional Path-A uploads (usually empty on Path B).
+        :arg attachment_bytes: Sum of raw attachment sizes / extracted chars.
+        :arg tier: Optional explicit tier override.
+        :return: Estimation text, LLM result, and ``TurnObserved``.
+        :raises Exception: Propagates prompt or provider failures.
         """
         version = prompt_version or self.default_prompt_version
         uploaded = attachments or []
+        resolved_tier, rule = resolve_tier(
+            transcript=transcript,
+            metadata=session.metadata,
+            override=tier,
+        )
+        session.last_resolved_tier = resolved_tier.value
+        session.last_tier_rule = rule
+
         request = EstimationRequest(
-            description=transcript,
+            description=_clip_description(transcript),
             project_type=ProjectType.WEB_SAAS,
             detail_level=DetailLevel.MEDIUM,
             output_format=OutputFormat.PHASES_TABLE,
         )
 
         def _render_system(metadata: ProjectMetadata) -> str:
-            """Rebuild the system prompt from current durable metadata.
+            """Rebuild system prompt from metadata plus audience tier.
 
-            :arg metadata: Session ``ProjectMetadata`` for ``<project_metadata>``.
-            :return: Rendered system prompt text.
-            :raises ValueError: If the prompt version/templates are invalid.
+            :arg metadata: Session project metadata.
+            :return: System prompt text.
+            :raises ValueError: If templates are invalid.
             """
             system_text, _user_text = render_estimation_prompt(
                 request,
                 version=version,
                 project_metadata=metadata,
             )
-            return system_text
+            return (
+                system_text
+                + "\n\n<audience>\n"
+                + f"Resolved tier: {resolved_tier.value} (rule: {rule}).\n"
+                + "Frame the estimate for this audience.\n"
+                + "</audience>"
+            )
 
         _system, user = render_estimation_prompt(
             request,
@@ -115,7 +213,12 @@ class EstimationService:
             session.metadata,
             render_system=_render_system,
         )
-        messages.append({"role": "user", "content": user})
+        messages.append(
+            {
+                "role": "user",
+                "content": f"<full_transcript>\n{transcript}\n</full_transcript>\n\n{user}",
+            }
+        )
         result = self.llm_service.generate_from_messages(
             messages,
             attachments=uploaded,
@@ -126,4 +229,212 @@ class EstimationService:
             estimation=result.estimation,
         )
         session.history.append_turn(user=transcript, assistant=result.estimation)
-        return result.estimation, result
+        logical_turn = max(1, session.turn_index + 1)
+        apply_compression(
+            session.history,
+            llm_service=self.llm_service,
+            anchor_detection_mode=self.anchor_detection_mode,  # type: ignore[arg-type]
+            use_llm_summarizer=self.use_llm_summarizer,
+        )
+        observation = TurnObserved(
+            turn_index=logical_turn,
+            session_id=session.session_id,
+            enriched_transcript_chars=len(transcript) + max(0, attachment_bytes),
+            attachments_total_chars=attachment_bytes,
+            messages_in_window=len(session.history.to_messages_list()),
+            anchors_count=len(session.history.anchors),
+            summary_chars=len(session.history.summary or ""),
+            tokens_in=result.prompt_tokens,
+            tokens_out=result.completion_tokens,
+            cost_usd=result.cost_usd,
+            latency_ms=result.latency_ms,
+            cache_hit_kind="none",
+            last_resolved_tier=session.last_resolved_tier,
+        )
+        session.turn_index = logical_turn
+        session.last_turn_observed = observation.model_dump()
+        _trace.info("turn_observed", **observation.model_dump())
+        return result.estimation, result, observation
+
+    def estimate_with_acb(
+        self,
+        session: Session,
+        *,
+        transcript: str,
+        prompt_version: str | None = None,
+        attachment_bytes: int = 0,
+        tier: Tier | None = None,
+    ) -> tuple[str, LLMResult, TurnObserved, BossTrace]:
+        """Conversational estimate through Actor-Critic-Boss.
+
+        :arg session: Mutable conversation session.
+        :arg transcript: Enriched user transcript.
+        :arg prompt_version: Jinja template version.
+        :arg attachment_bytes: Attachment char/byte accounting for observation.
+        :arg tier: Optional tier override.
+        :return: Final text, last LLM result, observation, boss trace.
+        :raises Exception: Propagates actor failures.
+        """
+        critic = Critic(llm_service=self.llm_service)
+        boss = Boss(max_iterations=self.boss_max_iterations)
+        last_result: LLMResult | None = None
+
+        def actor(feedback: CriticFeedback | None) -> str:
+            """Produce (or revise) an actor draft.
+
+            :arg feedback: Prior critic feedback when iterating.
+            :return: Free-text estimation.
+            :raises Exception: Propagates LLM failures.
+            """
+            nonlocal last_result
+            draft_transcript = transcript
+            if feedback is not None and feedback.issues:
+                notes = "; ".join(
+                    f"{issue.category}: {issue.description}" for issue in feedback.issues[:5]
+                )
+                draft_transcript = (
+                    f"{transcript}\n\n[Critic feedback to address: {notes}]"
+                )
+            # Reuse conversational pipeline pieces without double-appending:
+            # call LLM + metadata only; history append happens once after Boss.
+            text, result, _obs = self._actor_draft(
+                session,
+                transcript=draft_transcript,
+                prompt_version=prompt_version,
+                tier=tier,
+            )
+            last_result = result
+            return text
+
+        def critic_fn(estimation_text: str) -> CriticFeedback:
+            """Review an actor draft.
+
+            :arg estimation_text: Draft estimation.
+            :return: Critic feedback.
+            :raises: Does not raise under normal operation.
+            """
+            resolved = Tier(session.last_resolved_tier or Tier.DEFAULT.value)
+            return critic.review(
+                transcript=transcript,
+                metadata=session.metadata,
+                tier=resolved,
+                estimation_text=estimation_text,
+            )
+
+        final_text, trace = boss.run(actor=actor, critic=critic_fn)
+        assert last_result is not None
+        # Persist a single turn with the Boss-approved text.
+        session.metadata = merge_project_metadata(
+            session.metadata,
+            transcript=transcript,
+            estimation=final_text,
+        )
+        session.history.append_turn(user=transcript, assistant=final_text)
+        logical_turn = max(1, session.turn_index + 1)
+        apply_compression(
+            session.history,
+            llm_service=self.llm_service,
+            anchor_detection_mode=self.anchor_detection_mode,  # type: ignore[arg-type]
+            use_llm_summarizer=self.use_llm_summarizer,
+        )
+        observation = TurnObserved(
+            turn_index=logical_turn,
+            session_id=session.session_id,
+            enriched_transcript_chars=len(transcript) + max(0, attachment_bytes),
+            attachments_total_chars=attachment_bytes,
+            messages_in_window=len(session.history.to_messages_list()),
+            anchors_count=len(session.history.anchors),
+            summary_chars=len(session.history.summary or ""),
+            tokens_in=last_result.prompt_tokens,
+            tokens_out=last_result.completion_tokens,
+            cost_usd=last_result.cost_usd,
+            latency_ms=last_result.latency_ms,
+            cache_hit_kind="none",
+            last_resolved_tier=session.last_resolved_tier,
+        )
+        session.turn_index = logical_turn
+        session.last_turn_observed = observation.model_dump()
+        _trace.info("turn_observed", **observation.model_dump())
+        return final_text, last_result, observation, trace
+
+    def _actor_draft(
+        self,
+        session: Session,
+        *,
+        transcript: str,
+        prompt_version: str | None,
+        tier: Tier | None,
+    ) -> tuple[str, LLMResult, None]:
+        """Generate an actor draft without mutating history.
+
+        :arg session: Active session (metadata/tier may update).
+        :arg transcript: Transcript for this actor call.
+        :arg prompt_version: Prompt version.
+        :arg tier: Optional tier override.
+        :return: Draft text, LLM result, unused placeholder.
+        :raises Exception: Propagates LLM failures.
+        """
+        version = prompt_version or self.default_prompt_version
+        resolved_tier, rule = resolve_tier(
+            transcript=transcript,
+            metadata=session.metadata,
+            override=tier,
+        )
+        session.last_resolved_tier = resolved_tier.value
+        session.last_tier_rule = rule
+        request = EstimationRequest(
+            description=_clip_description(transcript),
+            project_type=ProjectType.WEB_SAAS,
+            detail_level=DetailLevel.MEDIUM,
+            output_format=OutputFormat.PHASES_TABLE,
+        )
+
+        def _render_system(metadata: ProjectMetadata) -> str:
+            """Build system prompt for the actor draft.
+
+            :arg metadata: Project metadata.
+            :return: System prompt.
+            :raises ValueError: If templates are invalid.
+            """
+            system_text, _ = render_estimation_prompt(
+                request,
+                version=version,
+                project_metadata=metadata,
+            )
+            return (
+                system_text
+                + "\n\n<audience>\n"
+                + f"Resolved tier: {resolved_tier.value} (rule: {rule}).\n"
+                + "</audience>"
+            )
+
+        _system, user = render_estimation_prompt(
+            request,
+            version=version,
+            project_metadata=session.metadata,
+        )
+        messages = session.history.to_messages_list(
+            session.metadata,
+            render_system=_render_system,
+        )
+        messages.append(
+            {
+                "role": "user",
+                "content": f"<full_transcript>\n{transcript}\n</full_transcript>\n\n{user}",
+            }
+        )
+        result = self.llm_service.generate_from_messages(messages)
+        return result.estimation, result, None
+
+
+def _clip_description(transcript: str) -> str:
+    """Fit a possibly long Path-B transcript into ``EstimationRequest`` bounds.
+
+    :arg transcript: Full transcript text.
+    :return: Clipped description for schema validation.
+    :raises: Does not raise under normal operation.
+    """
+    text = transcript.strip()
+    if len(text) < 20:
+        text = (text + " " + "x" * 20).strip()
+    return text[:2000]
