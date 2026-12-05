@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.cache import EstimationCache
+from app.generation.cag.cache import EstimationCache
 
 
 def test_from_url_none_uses_memory() -> None:

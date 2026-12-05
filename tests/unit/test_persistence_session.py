@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.persistence import session as db_session
+from app.foundation.persistence import session as db_session
 
 
 def test_init_and_dispose_engine() -> None:
@@ -17,11 +17,11 @@ def test_init_and_dispose_engine() -> None:
     fake_factory = MagicMock()
     with (
         patch(
-            "app.persistence.session.create_async_engine",
+            "app.foundation.persistence.session.create_async_engine",
             return_value=fake_engine,
         ) as create,
         patch(
-            "app.persistence.session.async_sessionmaker",
+            "app.foundation.persistence.session.async_sessionmaker",
             return_value=fake_factory,
         ),
     ):

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from app.schemas.llm import LLMResult
-from app.services.critic import Critic, _parse_feedback
-from app.sessions.models import ProjectMetadata
-from app.sessions.tier_resolver import Tier
+from app.domain.schemas.llm import LLMResult
+from app.generation.agentic.critic import Critic, _parse_feedback
+from app.generation.conversation.models import ProjectMetadata
+from app.generation.conversation.tier_resolver import Tier
 
 
 def test_parse_feedback_from_fenced_json() -> None:

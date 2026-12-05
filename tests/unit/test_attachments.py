@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.config import LLMProvider, Settings
-from app.attachments import (
+from app.foundation.attachments import (
     AttachmentValidationError,
     UploadedAttachment,
     upload_attachments,
@@ -63,7 +63,7 @@ def test_upload_attachments_openai_uses_files_api() -> None:
     mock_client = MagicMock()
     mock_client.files.create.return_value = fake_file
 
-    with patch("app.attachments.extractor.OpenAI", return_value=mock_client):
+    with patch("app.foundation.attachments.extractor.OpenAI", return_value=mock_client):
         result = upload_attachments(
             files=[("brief.pdf", b"%PDF-1.4 demo", "application/pdf")],
             settings=_openai_settings(),

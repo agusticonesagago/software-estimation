@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.schemas.critic import CriticFeedback
-from app.schemas.llm import LLMResult
+from app.domain.schemas.critic import CriticFeedback
+from app.domain.schemas.llm import LLMResult
 
 
 def test_estimate_acb_returns_trace(client: TestClient) -> None:
@@ -29,11 +29,11 @@ def test_estimate_acb_returns_trace(client: TestClient) -> None:
     )
     with (
         patch(
-            "app.services.llm_service.LLMService.generate_from_messages",
+            "app.foundation.llm.service.LLMService.generate_from_messages",
             return_value=fake,
         ),
         patch(
-            "app.services.estimation.Critic.review",
+            "app.generation.cag.estimation.Critic.review",
             return_value=CriticFeedback(
                 verdict="accept",
                 issues=[],

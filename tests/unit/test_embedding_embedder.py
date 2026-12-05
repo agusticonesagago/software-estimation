@@ -8,12 +8,12 @@ from unittest.mock import MagicMock
 import pytest
 from openai import RateLimitError
 
-from app.embedding_pipeline.embedder import (
+from app.generation.rag.embedder import (
     OpenAIEmbedder,
     cosine_similarity,
     estimate_embedding_cost_usd,
 )
-from app.embedding_pipeline.schemas import Chunk, ChunkMetadata, EMBEDDING_DIMENSIONS
+from app.generation.rag.schemas import Chunk, ChunkMetadata, EMBEDDING_DIMENSIONS
 
 
 def _fake_vector(seed: float) -> list[float]:
@@ -134,7 +134,7 @@ def test_embed_one_retries_rate_limit_then_succeeds() -> None:
     ]
     embedder = OpenAIEmbedder(client=client)
     # Avoid sleeping in unit tests.
-    import app.embedding_pipeline.embedder as embedder_mod
+    import app.generation.rag.embedder as embedder_mod
 
     original_sleep = embedder_mod.time.sleep
     embedder_mod.time.sleep = lambda _s: None
@@ -201,7 +201,7 @@ def test_embed_one_raises_after_rate_limit_retries_exhausted() -> None:
         body=None,
     )
     embedder = OpenAIEmbedder(client=client)
-    import app.embedding_pipeline.embedder as embedder_mod
+    import app.generation.rag.embedder as embedder_mod
 
     original_sleep = embedder_mod.time.sleep
     embedder_mod.time.sleep = lambda _s: None

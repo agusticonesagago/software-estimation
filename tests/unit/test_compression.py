@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.sessions.compression import AnchorDetector, apply_compression
-from app.sessions.models import ChatMessage, ConversationHistory
+from app.generation.conversation.compression import AnchorDetector, apply_compression
+from app.generation.conversation.models import ChatMessage, ConversationHistory
 
 
 def test_anchor_detector_flags_budget_lock() -> None:

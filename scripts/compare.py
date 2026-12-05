@@ -15,7 +15,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from app.config import get_settings  # noqa: E402
-from app.embedding_pipeline.embedder import OpenAIEmbedder, cosine_similarity  # noqa: E402
+from app.generation.rag.embedder import OpenAIEmbedder, cosine_similarity  # noqa: E402
 from app.logging_config import configure_logging  # noqa: E402
 
 

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.schemas.critic import CriticFeedback
-from app.schemas.llm import LLMResult
-from app.services.cache import EstimationCache
-from app.services.estimation import EstimationService
-from app.sessions import SessionStore
+from app.domain.schemas.critic import CriticFeedback
+from app.domain.schemas.llm import LLMResult
+from app.generation.cag.cache import EstimationCache
+from app.generation.cag.estimation import EstimationService
+from app.generation.conversation import SessionStore
 
 
 def test_estimate_with_acb_persists_final_turn() -> None:
@@ -36,11 +36,11 @@ def test_estimate_with_acb_persists_final_turn() -> None:
     session = SessionStore().create(max_turns=4)
     with (
         patch(
-            "app.services.estimation.render_estimation_prompt",
+            "app.generation.cag.estimation.render_estimation_prompt",
             return_value=("sys", "usr"),
         ),
         patch(
-            "app.services.estimation.Critic.review",
+            "app.generation.cag.estimation.Critic.review",
             return_value=CriticFeedback(
                 verdict="accept",
                 issues=[],

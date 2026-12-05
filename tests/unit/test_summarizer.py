@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from app.schemas.llm import LLMResult
-from app.sessions.compression.summarizer import CumulativeSummarizer
-from app.sessions.models import ChatMessage
+from app.domain.schemas.llm import LLMResult
+from app.generation.conversation.compression.summarizer import CumulativeSummarizer
+from app.generation.conversation.models import ChatMessage
 
 
 def test_summarizer_extractive_mode() -> None:

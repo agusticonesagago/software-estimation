@@ -18,7 +18,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.schemas.estimation import EstimationRequest
+from app.domain.schemas.estimation import EstimationRequest
 from evals.dataset import GoldenCase, load_dataset
 from evals.metrics import MetricResult, run_all_metrics
 

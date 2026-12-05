@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.cache import EstimationCache
+from app.generation.cag.cache import EstimationCache
 
 
 def test_exact_cache_roundtrip_memory() -> None:

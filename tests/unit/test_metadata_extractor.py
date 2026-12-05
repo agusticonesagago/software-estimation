@@ -1,7 +1,7 @@
 """Unit tests for heuristic ProjectMetadata extraction."""
 
-from app.sessions.metadata_extractor import merge_project_metadata
-from app.sessions import ProjectMetadata
+from app.generation.conversation.metadata_extractor import merge_project_metadata
+from app.generation.conversation import ProjectMetadata
 
 
 def test_merge_extracts_name_technologies_team_and_scope() -> None:

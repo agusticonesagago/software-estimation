@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from app.dependencies import get_chunker, get_embedder
-from app.embedding_pipeline.chunker import JSONStructuralChunker
+from app.generation.rag.chunker import JSONStructuralChunker
 
 
 def test_get_chunker_returns_structural_chunker() -> None:

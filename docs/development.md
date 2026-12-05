@@ -66,6 +66,6 @@ Under `.cursor/rules/` (always-on / by glob): English-only code, repo structure,
 
 ## Adding a few-shot example
 
-1. Edit `app/prompts/estimation/<version>/examples.j2` (or add a new `vN/` set)
+1. Edit `app/foundation/prompts/estimation/<version>/examples.j2` (or add a new `vN/` set)
 2. Keep examples plausible and free of secrets
 3. Cover the change with a fast test under `tests/prompts/` (no LLM calls)

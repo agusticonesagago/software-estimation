@@ -6,29 +6,29 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.attachments.extractor import (
+from app.foundation.attachments.extractor import (
     AttachmentExtractionError,
     extract_text,
 )
-from app.cache.semantic import EstimationSemanticCache
+from app.generation.cag.semantic import EstimationSemanticCache
 from app.config import get_settings
 from app.dependencies import get_openai_client, get_semantic_cache
-from app.schemas.critic import CriticFeedback, CriticIssue
-from app.schemas.estimation import (
+from app.domain.schemas.critic import CriticFeedback, CriticIssue
+from app.domain.schemas.estimation import (
     DetailLevel,
     EstimationRequest,
     OutputFormat,
     ProjectType,
 )
-from app.schemas.llm import LLMResult
-from app.services.boss import Boss
-from app.services.cache import EstimationCache
-from app.services.estimation import EstimationService, _clip_description
-from app.sessions.compression.policy import CompressionPolicy
-from app.sessions.compression.anchors import AnchorDetector
-from app.sessions.compression.summarizer import CumulativeSummarizer
-from app.sessions.models import ChatMessage, ConversationHistory, ProjectMetadata
-from app.sessions.tier_resolver import Tier, resolve_tier
+from app.domain.schemas.llm import LLMResult
+from app.generation.agentic.boss import Boss
+from app.generation.cag.cache import EstimationCache
+from app.generation.cag.estimation import EstimationService, _clip_description
+from app.generation.conversation.compression.policy import CompressionPolicy
+from app.generation.conversation.compression.anchors import AnchorDetector
+from app.generation.conversation.compression.summarizer import CumulativeSummarizer
+from app.generation.conversation.models import ChatMessage, ConversationHistory, ProjectMetadata
+from app.generation.conversation.tier_resolver import Tier, resolve_tier
 
 
 def test_clip_description_pads_short_text() -> None:
@@ -152,7 +152,7 @@ def test_estimate_semantic_hit_path() -> None:
         output_format=OutputFormat.PHASES_TABLE,
     )
     with patch(
-        "app.services.estimation.render_estimation_prompt",
+        "app.generation.cag.estimation.render_estimation_prompt",
         return_value=("sys", "usr"),
     ):
         response, result = service.estimate(req, prompt_version="v1")

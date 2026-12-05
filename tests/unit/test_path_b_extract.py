@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.attachments import enrich_transcript, extract_text
-from app.attachments.extractor import UnsupportedAttachmentError
+from app.foundation.attachments import enrich_transcript, extract_text
+from app.foundation.attachments.extractor import UnsupportedAttachmentError
 
 
 def test_extract_text_plain_markdown() -> None:

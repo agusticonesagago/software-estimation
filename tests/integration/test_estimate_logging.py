@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
-from app.schemas.llm import LLMResult
+from app.domain.schemas.llm import LLMResult
 
 
 def test_estimate_logs_user_input_and_model_output(
@@ -27,7 +27,7 @@ def test_estimate_logs_user_input_and_model_output(
     )
     with capture_logs() as cap_logs:
         with patch(
-            "app.services.estimation.generate_estimation", return_value=fake
+            "app.generation.cag.estimation.generate_estimation", return_value=fake
         ):
             response = client.post("/api/v1/estimate", json=valid_estimate_payload)
 

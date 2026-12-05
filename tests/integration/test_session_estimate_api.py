@@ -9,10 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
-from app.prompts.loader import render_estimation_prompt
-from app.schemas.llm import LLMResult
-from app.attachments import UploadedAttachment
-from app.sessions import session_store
+from app.foundation.prompts.loader import render_estimation_prompt
+from app.domain.schemas.llm import LLMResult
+from app.foundation.attachments import UploadedAttachment
+from app.generation.conversation import session_store
 
 _TRANSCRIPT = (
     "Build a B2B SaaS dashboard for inventory alerts with Slack notifications "
@@ -80,7 +80,7 @@ def test_session_estimate_without_attachments_updates_history(
     )
 
     with patch(
-        "app.services.llm_service.LLMService.generate_from_messages",
+        "app.foundation.llm.service.LLMService.generate_from_messages",
         return_value=fake,
     ) as mock_gen:
         response = client.post(
@@ -127,9 +127,9 @@ def test_session_estimate_with_pdf_uses_path_a_upload(client: TestClient) -> Non
     )
 
     with (
-        patch("app.routers.sessions.upload_attachments", return_value=uploaded) as mock_up,
+        patch("app.api.sessions.upload_attachments", return_value=uploaded) as mock_up,
         patch(
-            "app.services.llm_service.LLMService.generate_from_messages",
+            "app.foundation.llm.service.LLMService.generate_from_messages",
             return_value=fake,
         ) as mock_gen,
     ):
@@ -203,11 +203,11 @@ def test_session_estimate_updates_project_metadata_across_turns(
 
     with (
         patch(
-            "app.services.llm_service.LLMService.generate_from_messages",
+            "app.foundation.llm.service.LLMService.generate_from_messages",
             side_effect=[first, second],
         ),
         patch(
-            "app.services.estimation.render_estimation_prompt",
+            "app.generation.cag.estimation.render_estimation_prompt",
             wraps=render_estimation_prompt,
         ) as mock_render,
     ):
@@ -251,7 +251,7 @@ def test_session_estimate_provider_error_returns_502(client: TestClient) -> None
     """
     session_id = _create_session(client)
     with patch(
-        "app.services.llm_service.LLMService.generate_from_messages",
+        "app.foundation.llm.service.LLMService.generate_from_messages",
         side_effect=RuntimeError("provider down"),
     ):
         response = client.post(
@@ -303,7 +303,7 @@ def test_session_estimate_sliding_window_never_exceeds_max_turns(
         )
 
     with patch(
-        "app.services.llm_service.LLMService.generate_from_messages",
+        "app.foundation.llm.service.LLMService.generate_from_messages",
         new=_fake_generate,
     ):
         for index in range(8):

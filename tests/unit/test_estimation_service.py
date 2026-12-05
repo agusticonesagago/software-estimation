@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.schemas.estimation import (
+from app.domain.schemas.estimation import (
     DetailLevel,
     EstimationRequest,
     OutputFormat,
     ProjectType,
 )
-from app.schemas.llm import LLMResult
-from app.services.estimation import EstimationService
-from app.sessions import Session, SessionStore
+from app.domain.schemas.llm import LLMResult
+from app.generation.cag.estimation import EstimationService
+from app.generation.conversation import Session, SessionStore
 
 
 def _sample_request() -> EstimationRequest:
@@ -45,11 +45,11 @@ def test_estimate_renders_prompt_and_calls_llm() -> None:
     service = EstimationService(llm_service=MagicMock())
     with (
         patch(
-            "app.services.estimation.render_estimation_prompt",
+            "app.generation.cag.estimation.render_estimation_prompt",
             return_value=("sys", "usr"),
         ) as render,
         patch(
-            "app.services.estimation.generate_estimation",
+            "app.generation.cag.estimation.generate_estimation",
             return_value=fake,
         ) as generate,
     ):
@@ -82,7 +82,7 @@ def test_estimate_conversational_updates_session_memory() -> None:
     service = EstimationService(llm_service=llm)
 
     with patch(
-        "app.services.estimation.render_estimation_prompt",
+        "app.generation.cag.estimation.render_estimation_prompt",
         return_value=("sys", "usr"),
     ):
         text, result, observation = service.estimate_conversational(

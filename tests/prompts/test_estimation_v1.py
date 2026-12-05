@@ -5,15 +5,15 @@ from __future__ import annotations
 import pytest
 from structlog.testing import capture_logs
 
-from app.prompts.loader import hash_rendered_prompt, render_estimation_prompt
-from app.schemas.estimation import (
+from app.foundation.prompts.loader import hash_rendered_prompt, render_estimation_prompt
+from app.domain.schemas.estimation import (
     DetailLevel,
     EstimationRequest,
     OutputFormat,
     ProjectType,
     ReferenceProject,
 )
-from app.sessions import ProjectMetadata
+from app.generation.conversation import ProjectMetadata
 
 
 def _request(

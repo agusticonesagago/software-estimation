@@ -22,7 +22,7 @@ os.environ.setdefault(
 )
 
 from app.config import get_settings  # noqa: E402
-from app.persistence.session import get_session  # noqa: E402
+from app.foundation.persistence.session import get_session  # noqa: E402
 from app.dependencies import (  # noqa: E402
     get_chunker,
     get_embedder,
@@ -32,8 +32,8 @@ from app.dependencies import (  # noqa: E402
     get_semantic_cache,
 )
 from app.main import app  # noqa: E402
-from app.schemas.estimation import MIN_DESCRIPTION_LENGTH  # noqa: E402
-from app.sessions import session_store  # noqa: E402
+from app.domain.schemas.estimation import MIN_DESCRIPTION_LENGTH  # noqa: E402
+from app.generation.conversation import session_store  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

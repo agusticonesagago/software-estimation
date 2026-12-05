@@ -31,13 +31,13 @@ POST /api/v1/estimate?prompt_version=v1|v2
 |---|---|
 | `app/main.py` | FastAPI, lifespan, `/`, `/health`, OpenAPI |
 | `app/routers/` | HTTP only (does not call the LLM SDK) |
-| `app/prompts/` | Versioned Jinja2 templates + loader |
+| `app/foundation/prompts/` | Versioned Jinja2 templates + loader |
 | `app/services/llm_service.py` | LiteLLM I/O (`openai/` / `anthropic/` models) |
 | `app/schemas/` | HTTP contracts (`estimation.py`) and LLM helpers (`llm.py`) |
 | `app/config.py` | Settings from `.env` |
 | `app/logging_config.py` | structlog + input/output traces |
 
-Few-shots live in `app/prompts/estimation/<version>/examples.j2`, not in Python modules.
+Few-shots live in `app/foundation/prompts/estimation/<version>/examples.j2`, not in Python modules.
 
 ## Traceability
 

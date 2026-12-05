@@ -7,14 +7,14 @@ from functools import lru_cache
 import structlog
 from openai import OpenAI
 
-from app.cache.semantic import EstimationSemanticCache
+from app.generation.cag.semantic import EstimationSemanticCache
 from app.config import get_settings
-from app.embedding_pipeline.chunker import JSONStructuralChunker
-from app.embedding_pipeline.embedder import OpenAIEmbedder
-from app.services.cache import EstimationCache
-from app.services.estimation import EstimationService
-from app.services.llm_service import LLMService
-from app.sessions.store import SessionStore, session_store
+from app.generation.rag.chunker import JSONStructuralChunker
+from app.generation.rag.embedder import OpenAIEmbedder
+from app.generation.cag.cache import EstimationCache
+from app.generation.cag.estimation import EstimationService
+from app.foundation.llm.service import LLMService
+from app.generation.conversation.store import SessionStore, session_store
 
 log = structlog.get_logger()
 

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.guardrails.input import InputGuardrailViolation, check_input
+from app.foundation.guardrails.input import InputGuardrailViolation, check_input
 
 
 def test_check_input_allows_clean_description() -> None:

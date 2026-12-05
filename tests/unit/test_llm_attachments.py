@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from app.config import LLMProvider, Settings
-from app.attachments import UploadedAttachment
-from app.services.llm_service import LLMService
+from app.foundation.attachments import UploadedAttachment
+from app.foundation.llm.service import LLMService
 
 _SYSTEM = "You are an estimation specialist."
 _USER = "Estimate from transcript and attachments."
@@ -52,7 +52,7 @@ def test_generate_with_attachments_openai_uses_responses_file_ids() -> None:
         )
     ]
 
-    with patch("app.services.llm_service.OpenAI", return_value=mock_client):
+    with patch("app.foundation.llm.service.OpenAI", return_value=mock_client):
         result = LLMService(_openai_settings()).generate_with_attachments(
             _SYSTEM, _USER, attachments
         )
@@ -90,7 +90,7 @@ def test_generate_from_messages_sends_full_sliding_window() -> None:
         {"role": "user", "content": _USER},
     ]
 
-    with patch("app.services.llm_service.completion", return_value=fake) as mock_comp:
+    with patch("app.foundation.llm.service.completion", return_value=fake) as mock_comp:
         result = LLMService(_openai_settings()).generate_from_messages(messages)
 
     assert mock_comp.call_args.kwargs["messages"] == messages
@@ -116,7 +116,7 @@ def test_generate_with_attachments_anthropic_uses_file_data_blocks() -> None:
         )
     ]
 
-    with patch("app.services.llm_service.completion", return_value=fake) as mock_comp:
+    with patch("app.foundation.llm.service.completion", return_value=fake) as mock_comp:
         result = LLMService(_anthropic_settings()).generate_with_attachments(
             _SYSTEM, _USER, attachments
         )

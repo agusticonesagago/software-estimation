@@ -533,9 +533,9 @@ async def run_stress(config: RunnerConfig) -> list[dict[str, Any]]:
 
         from app.config import get_settings
         from app.main import app
-        from app.schemas.llm import LLMResult
-        from app.attachments import UploadedAttachment
-        from app.sessions import session_store
+        from app.domain.schemas.llm import LLMResult
+        from app.foundation.attachments import UploadedAttachment
+        from app.generation.conversation import session_store
 
         # Dry-run still mocks Path A uploads; force that strategy for the matrix.
         os.environ["ATTACHMENT_PATH"] = "a"
@@ -602,9 +602,9 @@ async def run_stress(config: RunnerConfig) -> list[dict[str, Any]]:
 
         transport = httpx.ASGITransport(app=app)
         with (
-            patch("app.routers.sessions.upload_attachments", new=_fake_upload),
+            patch("app.api.sessions.upload_attachments", new=_fake_upload),
             patch(
-                "app.services.llm_service.LLMService.generate_from_messages",
+                "app.foundation.llm.service.LLMService.generate_from_messages",
                 new=_fake_generate,
             ),
         ):

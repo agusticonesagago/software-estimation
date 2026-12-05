@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.pricing import estimate_cost_usd
+from app.foundation.llm.pricing import estimate_cost_usd
 
 
 def test_estimate_cost_usd_gpt4o_mini() -> None:

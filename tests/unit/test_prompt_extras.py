@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.prompts.loader import render_conversation_summary_prompt, render_critic_prompt
-from app.sessions.models import ChatMessage, ProjectMetadata
+from app.foundation.prompts.loader import render_conversation_summary_prompt, render_critic_prompt
+from app.generation.conversation.models import ChatMessage, ProjectMetadata
 
 
 def test_render_conversation_summary_prompt() -> None:

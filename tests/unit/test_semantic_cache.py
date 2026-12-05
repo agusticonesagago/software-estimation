@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from app.cache.semantic import EstimationSemanticCache, _cosine
-from app.schemas.estimation import (
+from app.generation.cag.semantic import EstimationSemanticCache, _cosine
+from app.domain.schemas.estimation import (
     DetailLevel,
     EstimationRequest,
     OutputFormat,

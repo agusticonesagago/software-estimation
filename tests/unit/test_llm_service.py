@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.config import LLMProvider, Settings
-from app.services.llm_service import LLMService, generate_estimation, stream_estimation
+from app.foundation.llm.service import LLMService, generate_estimation, stream_estimation
 
 _SYSTEM = "You are an estimation specialist."
 _USER = "Estimate this project: inventory SaaS dashboard."
@@ -56,7 +56,7 @@ def test_generate_openai_returns_free_text_with_separate_roles() -> None:
         completion_tokens=22,
     )
 
-    with patch("app.services.llm_service.completion", return_value=fake) as mock_comp:
+    with patch("app.foundation.llm.service.completion", return_value=fake) as mock_comp:
         result = LLMService(_openai_settings()).generate(_SYSTEM, _USER)
 
     mock_comp.assert_called_once()
@@ -87,7 +87,7 @@ def test_generate_anthropic_returns_free_text() -> None:
         completion_tokens=7,
     )
 
-    with patch("app.services.llm_service.completion", return_value=fake) as mock_comp:
+    with patch("app.foundation.llm.service.completion", return_value=fake) as mock_comp:
         result = LLMService(_anthropic_settings()).generate(_SYSTEM, _USER)
 
     kwargs = mock_comp.call_args.kwargs
@@ -108,7 +108,7 @@ def test_generate_estimation_wrapper_uses_service() -> None:
     :raises AssertionError: If wrapper does not return the mocked result.
     """
     fake = MagicMock()
-    with patch("app.services.llm_service.LLMService") as svc_cls:
+    with patch("app.foundation.llm.service.LLMService") as svc_cls:
         svc_cls.return_value.generate.return_value = fake
         assert generate_estimation(_SYSTEM, _USER) is fake
 
@@ -157,7 +157,7 @@ def test_generate_stream_yields_token_deltas() -> None:
         {"choices": []},
     ]
 
-    with patch("app.services.llm_service.completion", return_value=chunks) as mock_comp:
+    with patch("app.foundation.llm.service.completion", return_value=chunks) as mock_comp:
         pieces = list(LLMService(_openai_settings()).generate_stream(_SYSTEM, _USER))
 
     assert pieces == ["He", "llo", "!"]
@@ -183,7 +183,7 @@ def test_generate_stream_captures_usage_from_final_chunk() -> None:
         ),
     ]
     service = LLMService(_openai_settings())
-    with patch("app.services.llm_service.completion", return_value=chunks):
+    with patch("app.foundation.llm.service.completion", return_value=chunks):
         assert list(service.generate_stream(_SYSTEM, _USER)) == ["x"]
     assert service.last_prompt_tokens == 10
     assert service.last_completion_tokens == 4
@@ -195,6 +195,6 @@ def test_stream_estimation_wrapper_uses_service() -> None:
     :return: None.
     :raises AssertionError: If wrapper does not iterate the mocked stream.
     """
-    with patch("app.services.llm_service.LLMService") as svc_cls:
+    with patch("app.foundation.llm.service.LLMService") as svc_cls:
         svc_cls.return_value.generate_stream.return_value = iter(["a", "b"])
         assert list(stream_estimation(_SYSTEM, _USER)) == ["a", "b"]

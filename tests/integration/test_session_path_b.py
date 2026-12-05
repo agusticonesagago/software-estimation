@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
-from app.schemas.llm import LLMResult
+from app.domain.schemas.llm import LLMResult
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +44,7 @@ def test_session_estimate_path_b_enriches_markdown(client: TestClient) -> None:
         cost_usd=0.0,
     )
     with patch(
-        "app.services.llm_service.LLMService.generate_from_messages",
+        "app.foundation.llm.service.LLMService.generate_from_messages",
         return_value=fake,
     ) as mocked:
         response = client.post(

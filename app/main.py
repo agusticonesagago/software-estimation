@@ -8,12 +8,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
 from app.config import get_settings
-from app.persistence.session import dispose_engine, init_engine
-from app.embedding_pipeline.router import router as embeddings_router
+from app.foundation.persistence.session import dispose_engine, init_engine
+from app.api.embeddings import router as embeddings_router
+from app.api.estimations import router as estimations_router
+from app.api.sessions import router as sessions_router
 from app.logging_config import configure_logging
-from app.routers.estimations import router as estimations_router
-from app.routers.sessions import router as sessions_router
-from app.schemas.estimation import HealthResponse
+from app.domain.schemas.estimation import HealthResponse
 
 OPENAPI_TAGS = [
     {
@@ -51,7 +51,7 @@ software estimation (Markdown) using an LLM provider (OpenAI or Anthropic).
 
 The client sends a structured `EstimationRequest` (`description`,
 `project_type`, `detail_level`, `output_format`). The service renders Jinja2
-prompts (`app/prompts/estimation/<version>/`) and calls the LLM with separate
+prompts (`app/foundation/prompts/estimation/<version>/`) and calls the LLM with separate
 `system` / `user` roles. Pass `?prompt_version=v1|v2` (default `v1`). The
 response is `{ "text": "...", "prompt_version": "..." }`.
 

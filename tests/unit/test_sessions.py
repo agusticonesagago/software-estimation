@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.sessions import (
+from app.generation.conversation import (
     MAX_TURNS,
     ConversationHistory,
     ProjectMetadata,
@@ -27,7 +27,7 @@ def test_conversation_history_preserves_system_prompt_when_compressing() -> None
     :return: None.
     :raises: Does not raise under normal operation.
     """
-    from app.sessions.compression import apply_compression
+    from app.generation.conversation.compression import apply_compression
 
     history = ConversationHistory(max_turns=2, system_prompt="You are an estimator.")
     history.append_turn("user-1", "assistant-1")

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.config import Settings
-from app.embedding_pipeline.schemas import (
+from app.generation.rag.schemas import (
     Budget,
     BudgetComponent,
     ClientMetadata,
@@ -18,7 +18,7 @@ from app.embedding_pipeline.schemas import (
     IngestRequest,
     SearchRequest,
 )
-from app.embedding_pipeline.service import (
+from app.generation.rag.service import (
     DuplicateDocumentError,
     ingest_budget_document,
     search_chunks,

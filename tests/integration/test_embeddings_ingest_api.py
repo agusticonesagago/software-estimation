@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
-from app.embedding_pipeline.schemas import (
+from app.generation.rag.schemas import (
     EMBEDDING_DIMENSIONS,
     IngestResponse,
     SearchHit,
     SearchResponse,
 )
-from app.embedding_pipeline.service import DuplicateDocumentError
+from app.generation.rag.service import DuplicateDocumentError
 
 
 def _budget_content() -> dict[str, object]:
@@ -73,7 +73,7 @@ def test_ingest_embeddings_happy_path(client: TestClient) -> None:
         ingestion_time_ms=12.5,
     )
     with patch(
-        "app.embedding_pipeline.router.ingest_budget_document",
+        "app.api.embeddings.ingest_budget_document",
         new=AsyncMock(return_value=fake),
     ):
         response = client.post("/embeddings/ingest", json=_ingest_payload())
@@ -94,7 +94,7 @@ def test_ingest_duplicate_returns_409(client: TestClient) -> None:
     :raises AssertionError: If status / body are wrong.
     """
     with patch(
-        "app.embedding_pipeline.router.ingest_budget_document",
+        "app.api.embeddings.ingest_budget_document",
         new=AsyncMock(
             side_effect=DuplicateDocumentError(
                 document_id=42,
@@ -118,7 +118,7 @@ def test_ingest_embeddings_provider_error_returns_500(client: TestClient) -> Non
     :raises AssertionError: If status / detail are wrong.
     """
     with patch(
-        "app.embedding_pipeline.router.ingest_budget_document",
+        "app.api.embeddings.ingest_budget_document",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         response = client.post("/embeddings/ingest", json=_ingest_payload())
@@ -150,7 +150,7 @@ def test_search_happy_path(client: TestClient) -> None:
         ],
     )
     with patch(
-        "app.embedding_pipeline.router.search_chunks",
+        "app.api.embeddings.search_chunks",
         new=AsyncMock(return_value=fake),
     ):
         response = client.post(
@@ -173,7 +173,7 @@ def test_search_provider_error_returns_500(client: TestClient) -> None:
     :raises AssertionError: If status / detail are wrong.
     """
     with patch(
-        "app.embedding_pipeline.router.search_chunks",
+        "app.api.embeddings.search_chunks",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         response = client.post("/search", json={"query": "JWT", "k": 3})

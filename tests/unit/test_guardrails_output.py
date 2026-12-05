@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.guardrails.output import OutputGuardrailViolation, enforce_estimation_text
+from app.foundation.guardrails.output import OutputGuardrailViolation, enforce_estimation_text
 
 
 def test_enforce_estimation_text_strips_and_returns() -> None:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.schemas.critic import CriticFeedback, CriticIssue
-from app.services.boss import Boss
+from app.domain.schemas.critic import CriticFeedback, CriticIssue
+from app.generation.agentic.boss import Boss
 
 
 def test_boss_accepts_on_first_pass() -> None:
