@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.estimation import EstimationResponse
-from app.services.sessions import ProjectMetadata
+from app.sessions.models import ProjectMetadata
 
 CacheHitKind = Literal["none", "exact", "semantic"]
 

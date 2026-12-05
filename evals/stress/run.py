@@ -531,8 +531,8 @@ async def run_stress(config: RunnerConfig) -> list[dict[str, Any]]:
     if config.dry_run:
         from app.main import app
         from app.schemas.llm import LLMResult
-        from app.services.attachments import UploadedAttachment
-        from app.services.sessions import session_store
+        from app.attachments import UploadedAttachment
+        from app.sessions import session_store
 
         session_store.clear()
 
@@ -598,7 +598,7 @@ async def run_stress(config: RunnerConfig) -> list[dict[str, Any]]:
         with (
             patch("app.routers.sessions.upload_attachments", new=_fake_upload),
             patch(
-                "app.routers.sessions.LLMService.generate_from_messages",
+                "app.services.llm_service.LLMService.generate_from_messages",
                 new=_fake_generate,
             ),
         ):

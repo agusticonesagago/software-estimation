@@ -11,7 +11,7 @@ from openai import OpenAI
 
 from app.config import LLMProvider, Settings, get_settings
 from app.schemas.llm import LLMResult
-from app.services.attachments import UploadedAttachment
+from app.attachments.extractor import UploadedAttachment
 from app.services.pricing import estimate_cost_usd
 
 # Deterministic answers: stay close to prompt examples, less invention.

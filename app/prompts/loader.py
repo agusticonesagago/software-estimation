@@ -9,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFo
 
 from app.logging_config import get_tracer_logger
 from app.schemas.estimation import EstimationRequest
-from app.services.sessions import ProjectMetadata
+from app.sessions.models import ProjectMetadata
 
 _PROMPTS_ROOT = Path(__file__).resolve().parent
 _trace = get_tracer_logger()

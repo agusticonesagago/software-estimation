@@ -75,10 +75,10 @@ def test_estimate_returns_text_when_llm_succeeds(
         completion_tokens=20,
     )
     with patch(
-        "app.routers.estimations.render_estimation_prompt",
+        "app.services.estimation.render_estimation_prompt",
         return_value=("SYSTEM_PROMPT", "USER_PROMPT"),
     ) as render_mock, patch(
-        "app.routers.estimations.generate_estimation", return_value=fake
+        "app.services.estimation.generate_estimation", return_value=fake
     ) as generate_mock:
         response = client.post("/api/v1/estimate", json=valid_estimate_payload)
 
@@ -114,10 +114,10 @@ def test_estimate_accepts_prompt_version_v2_query(
         completion_tokens=2,
     )
     with patch(
-        "app.routers.estimations.render_estimation_prompt",
+        "app.services.estimation.render_estimation_prompt",
         return_value=("SYSTEM_V2", "USER_V2"),
     ) as render_mock, patch(
-        "app.routers.estimations.generate_estimation", return_value=fake
+        "app.services.estimation.generate_estimation", return_value=fake
     ) as generate_mock:
         response = client.post(
             "/api/v1/estimate?prompt_version=v2",
@@ -158,7 +158,7 @@ def test_estimate_returns_502_when_llm_fails(
     :raises AssertionError: If status or detail is wrong.
     """
     with patch(
-        "app.routers.estimations.generate_estimation",
+        "app.services.estimation.generate_estimation",
         side_effect=RuntimeError("boom"),
     ):
         response = client.post("/api/v1/estimate", json=valid_estimate_payload)

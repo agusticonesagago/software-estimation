@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.sessions import ProjectMetadata
+from app.sessions.models import ProjectMetadata
 
 _ESTIMATION_TITLE = re.compile(
     r"^#{1,3}\s*Estimation:\s*(.+?)\s*$",

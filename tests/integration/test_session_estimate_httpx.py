@@ -9,8 +9,8 @@ from httpx import AsyncClient
 
 from app.config import get_settings
 from app.schemas.llm import LLMResult
-from app.services.attachments import UploadedAttachment
-from app.services.sessions import MAX_TURNS, session_store
+from app.attachments import UploadedAttachment
+from app.sessions import MAX_TURNS, session_store
 
 _TRANSCRIPT = (
     "Build a B2B SaaS dashboard for inventory alerts with Slack notifications "
@@ -64,7 +64,7 @@ async def test_async_session_metadata_updates_across_two_requests(
     )
 
     with patch(
-        "app.routers.sessions.LLMService.generate_from_messages",
+        "app.services.llm_service.LLMService.generate_from_messages",
         side_effect=[first, second],
     ):
         response_one = await async_client.post(
@@ -161,7 +161,7 @@ async def test_async_pdf_attachment_changes_estimation_output(
     with (
         patch("app.routers.sessions.upload_attachments", new=_fake_upload),
         patch(
-            "app.routers.sessions.LLMService.generate_from_messages",
+            "app.services.llm_service.LLMService.generate_from_messages",
             new=_fake_generate,
         ),
     ):
@@ -233,7 +233,7 @@ async def test_async_eight_turns_respect_max_turns_window(
         )
 
     with patch(
-        "app.routers.sessions.LLMService.generate_from_messages",
+        "app.services.llm_service.LLMService.generate_from_messages",
         new=_fake_generate,
     ):
         for index in range(8):

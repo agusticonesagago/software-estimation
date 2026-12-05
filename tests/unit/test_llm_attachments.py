@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from app.config import LLMProvider, Settings
-from app.services.attachments import UploadedAttachment
+from app.attachments import UploadedAttachment
 from app.services.llm_service import LLMService
 
 _SYSTEM = "You are an estimation specialist."

@@ -27,7 +27,7 @@ def test_estimate_logs_user_input_and_model_output(
     )
     with capture_logs() as cap_logs:
         with patch(
-            "app.routers.estimations.generate_estimation", return_value=fake
+            "app.services.estimation.generate_estimation", return_value=fake
         ):
             response = client.post("/api/v1/estimate", json=valid_estimate_payload)
 

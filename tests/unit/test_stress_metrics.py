@@ -3,7 +3,7 @@
 import pytest
 
 from app.schemas.session import TurnObserved
-from app.services.sessions import ProjectMetadata
+from app.sessions import ProjectMetadata
 from evals.stress.metrics import (
     AttachmentRecallMetric,
     CostBudgetMetric,

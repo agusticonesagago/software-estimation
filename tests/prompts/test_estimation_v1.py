@@ -13,7 +13,7 @@ from app.schemas.estimation import (
     ProjectType,
     ReferenceProject,
 )
-from app.services.sessions import ProjectMetadata
+from app.sessions import ProjectMetadata
 
 
 def _request(

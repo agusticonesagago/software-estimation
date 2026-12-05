@@ -3,10 +3,10 @@
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Body, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 
+from app.dependencies import get_estimation_service
 from app.logging_config import get_tracer_logger
-from app.prompts.loader import render_estimation_prompt
 from app.schemas.estimation import (
     DEFAULT_PROMPT_VERSION,
     ErrorResponse,
@@ -14,7 +14,7 @@ from app.schemas.estimation import (
     EstimationResponse,
     PromptVersion,
 )
-from app.services.llm_service import generate_estimation
+from app.services.estimation import EstimationService
 
 router = APIRouter(tags=["estimations"])
 _trace = get_tracer_logger()
@@ -80,6 +80,10 @@ def estimate(
             },
         ),
     ],
+    estimation_service: Annotated[
+        EstimationService,
+        Depends(get_estimation_service),
+    ],
     prompt_version: Annotated[
         PromptVersion,
         Query(
@@ -94,10 +98,8 @@ def estimate(
 ) -> EstimationResponse:
     """Generate a software estimation from a typed request.
 
-    Renders Jinja2 prompts for the requested ``prompt_version``, then calls the
-    session-03 LLM wrapper with separate system and user messages.
-
     :arg request: Validated estimation request.
+    :arg estimation_service: Injected estimation conductor.
     :arg prompt_version: Template directory version (``v1`` or ``v2``).
     :return: Free-text estimation and prompt version.
     :raises HTTPException: 502 when prompt render or the LLM provider call fails.
@@ -117,8 +119,10 @@ def estimate(
     )
 
     try:
-        system, user = render_estimation_prompt(request, version=version)
-        result = generate_estimation(system, user)
+        response, result = estimation_service.estimate(
+            request,
+            prompt_version=version,
+        )
     except Exception as exc:  # noqa: BLE001 - surface LLM/provider errors as 502
         _trace.exception(
             "estimate.model_error",
@@ -131,11 +135,6 @@ def estimate(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"LLM provider error: {exc}",
         ) from exc
-
-    response = EstimationResponse(
-        text=result.estimation,
-        prompt_version=version,
-    )
 
     _trace.info(
         "estimate.model_output",

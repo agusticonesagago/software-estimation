@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 from app.schemas.llm import LLMResult
-from app.services.sessions import session_store
+from app.sessions import session_store
 
 _TRANSCRIPT = (
     "Build a B2B SaaS dashboard for inventory alerts with Slack notifications "
@@ -88,7 +88,7 @@ def test_get_session_returns_snapshot_with_last_turn_observed(
         cost_usd=0.000045,
     )
     with patch(
-        "app.routers.sessions.LLMService.generate_from_messages",
+        "app.services.llm_service.LLMService.generate_from_messages",
         return_value=fake,
     ):
         estimate = client.post(

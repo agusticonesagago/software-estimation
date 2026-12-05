@@ -5,38 +5,49 @@ alwaysApply: true
 
 # Repository structure
 
-Keep this layout. Do not flatten into a single file. Do not add RAG, DB, auth, or multi-turn unless explicitly requested.
+Keep this layout. Do not flatten into a single file. Do not add features outside the current session scope unless explicitly requested.
 
 ```text
 software-estimation/
 ├── app/
 │   ├── main.py                 # FastAPI app, lifespan, /health, include routers
 │   ├── config.py               # Pydantic Settings from .env
-│   ├── routers/                # HTTP only (no LLM calls)
-│   │   └── estimations.py      # POST /estimate
+│   ├── dependencies.py         # DI factories (store, LLM, EstimationService)
+│   ├── logging_config.py
+│   ├── routers/                # HTTP only (thin; no prompt/LLM orchestration)
+│   │   ├── estimations.py      # POST /estimate
+│   │   └── sessions.py         # POST /sessions, …/estimate multipart
+│   ├── sessions/               # Conversational memory package
+│   │   ├── models.py           # Session, history, ProjectMetadata
+│   │   ├── store.py            # In-process SessionStore
+│   │   └── metadata_extractor.py  # Heuristic regex metadata refresh
+│   ├── attachments/            # Path A uploads (Files API / multimodal)
+│   │   └── extractor.py
 │   ├── services/               # Business / LLM logic (no HTTP)
-│   │   └── llm_service.py      # LiteLLM provider-agnostic I/O
+│   │   ├── estimation.py       # Conductor (one-shot + conversational)
+│   │   ├── llm_service.py      # LiteLLM provider-agnostic I/O
+│   │   └── pricing.py
+│   ├── embedding_pipeline/     # RAG / chunk + embed (session_8)
+│   ├── db/                     # SQLAlchemy / pgvector
 │   ├── prompts/                # Versioned Jinja2 estimation templates
 │   │   ├── loader.py           # render_estimation_prompt(request, version)
 │   │   └── estimation/v1|v2/   # system.j2, user.j2, examples.j2
 │   └── schemas/                # Pydantic request/response models
-│       ├── estimation.py       # API request/response
-│       └── llm.py              # LLM JSON payload + LLMResult
-├── docs/                       # Project documentation
-├── .devcontainer/              # Dev Containers (Cursor / VS Code)
+│       ├── estimation.py
+│       ├── session.py
+│       └── llm.py
+├── docs/
 ├── tests/
-│   ├── unit/                   # Fast isolated tests
-│   ├── integration/            # API boundaries (TestClient, mocked LLM)
-│   ├── prompts/                # Jinja template render tests (no LLM)
-│   └── e2e/                    # Critical full-stack / container flows
-├── .github/workflows/ci.yml    # Docker-first CI
-├── .cursor/rules/              # Cursor rules (testing, security-fastapi/python, PEP practices, …)
+│   ├── unit/
+│   ├── integration/
+│   ├── prompts/
+│   └── e2e/
+├── evals/
+├── .github/workflows/ci.yml
+├── .cursor/rules/
 ├── Dockerfile
-├── docker-compose.yml          # api + Streamlit form
-├── .dockerignore
-├── .env.example                # No real secrets
-├── .gitignore                  # Must include .env
-├── streamlit_app.py            # Streamlit estimation form
+├── docker-compose.yml
+├── .env.example
 ├── Makefile
 ├── pyproject.toml
 ├── uv.lock
@@ -48,7 +59,11 @@ software-estimation/
 | Change | Put it in |
 |---|---|
 | New HTTP endpoint | `app/routers/` + wire in `main.py` |
+| DI / shared factories | `app/dependencies.py` |
+| Estimation orchestration | `app/services/estimation.py` |
 | LLM provider I/O | `app/services/llm_service.py` |
+| Session models / store / metadata | `app/sessions/` |
+| Attachment Path A | `app/attachments/` |
 | Versioned Jinja2 prompts / few-shots | `app/prompts/estimation/<version>/` + `loader.py` |
 | Request/response shapes | `app/schemas/` |
 | Env settings | `app/config.py` + `.env.example` |
@@ -58,6 +73,7 @@ software-estimation/
 
 ## Boundaries
 
-- Routers call services; services never import FastAPI routers or `Request`/`Response`
+- Routers call `EstimationService` / store via `Depends`; services never import FastAPI routers or `Request`/`Response`
+- Conversational memory lives in `app/sessions/`; attachments in `app/attachments/`
 - Prompt templates are data under `app/prompts/`; no network I/O in the loader beyond logging
 - API keys only via env / Settings — never hardcode

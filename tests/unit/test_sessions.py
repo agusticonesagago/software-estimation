@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.services.sessions import (
+from app.sessions import (
     MAX_TURNS,
     ConversationHistory,
     ProjectMetadata,

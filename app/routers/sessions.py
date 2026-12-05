@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi import (
     APIRouter,
+    Depends,
     File,
     Form,
     HTTPException,
@@ -13,16 +14,17 @@ from fastapi import (
     status,
 )
 
+from app.attachments import (
+    AttachmentValidationError,
+    UploadedAttachment,
+    upload_attachments,
+)
 from app.config import get_settings
+from app.dependencies import get_estimation_service, get_session_store
 from app.logging_config import get_tracer_logger
-from app.prompts.loader import render_estimation_prompt
 from app.schemas.estimation import (
     DEFAULT_PROMPT_VERSION,
-    DetailLevel,
     ErrorResponse,
-    EstimationRequest,
-    OutputFormat,
-    ProjectType,
     PromptVersion,
 )
 from app.schemas.llm import LLMResult
@@ -32,14 +34,8 @@ from app.schemas.session import (
     SessionSnapshotResponse,
     TurnObserved,
 )
-from app.services.attachments import (
-    AttachmentValidationError,
-    UploadedAttachment,
-    upload_attachments,
-)
-from app.services.llm_service import LLMService
-from app.services.metadata_extractor import merge_project_metadata
-from app.services.sessions import ProjectMetadata, Session, session_store
+from app.services.estimation import EstimationService
+from app.sessions import Session, SessionStore
 
 router = APIRouter(tags=["sessions"])
 _trace = get_tracer_logger()
@@ -118,15 +114,18 @@ def _record_turn_observed(
         },
     },
 )
-def create_session() -> CreateSessionResponse:
+def create_session(
+    store: Annotated[SessionStore, Depends(get_session_store)],
+) -> CreateSessionResponse:
     """Create a new empty estimation session.
 
+    :arg store: Injected in-process session store.
     :return: ``session_id`` for subsequent multi-turn calls.
     :raises: Does not raise under normal operation.
     """
     request_id = str(uuid4())
     settings = get_settings()
-    session = session_store.create(max_turns=settings.session_max_turns)
+    session = store.create(max_turns=settings.session_max_turns)
     _trace.info(
         "session.created",
         request_id=request_id,
@@ -160,14 +159,18 @@ def create_session() -> CreateSessionResponse:
         },
     },
 )
-def get_session(session_id: str) -> SessionSnapshotResponse:
+def get_session(
+    session_id: str,
+    store: Annotated[SessionStore, Depends(get_session_store)],
+) -> SessionSnapshotResponse:
     """Return a debug snapshot of an in-memory session.
 
     :arg session_id: UUID from ``POST /sessions``.
+    :arg store: Injected in-process session store.
     :return: Metadata, window sizes, and last ``turn_observed``.
     :raises HTTPException: 404 when the session is unknown.
     """
-    session = session_store.get(session_id)
+    session = store.get(session_id)
     if session is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -230,6 +233,11 @@ async def estimate_session(
             max_length=_MAX_TRANSCRIPT_LENGTH,
         ),
     ],
+    store: Annotated[SessionStore, Depends(get_session_store)],
+    estimation_service: Annotated[
+        EstimationService,
+        Depends(get_estimation_service),
+    ],
     attachments: Annotated[
         list[UploadFile] | None,
         File(description="Optional complementary documents (Path A)."),
@@ -250,11 +258,13 @@ async def estimate_session(
     :arg transcript: User transcript for this turn.
     :arg attachments: Optional uploaded files (Path A).
     :arg prompt_version: Template directory version.
+    :arg store: Injected in-process session store.
+    :arg estimation_service: Injected estimation conductor.
     :return: Free-text estimation and prompt version.
     :raises HTTPException: 404 unknown session, 422 bad input, 502 provider errors.
     """
     request_id = str(uuid4())
-    session = session_store.get(session_id)
+    session = store.get(session_id)
     if session is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -287,40 +297,10 @@ async def estimate_session(
                 (upload.filename or "attachment.bin", data, upload.content_type)
             )
         uploaded = upload_attachments(files=raw_files, settings=settings)
-
-        request = EstimationRequest(
-            description=transcript,
-            project_type=ProjectType.WEB_SAAS,
-            detail_level=DetailLevel.MEDIUM,
-            output_format=OutputFormat.PHASES_TABLE,
-        )
-
-        def _render_system(metadata: ProjectMetadata) -> str:
-            """Rebuild the system prompt from current durable metadata.
-
-            :arg metadata: Session ``ProjectMetadata`` for ``<project_metadata>``.
-            :return: Rendered system prompt text.
-            :raises ValueError: If the prompt version/templates are invalid.
-            """
-            system_text, _user_text = render_estimation_prompt(
-                request,
-                version=version,
-                project_metadata=metadata,
-            )
-            return system_text
-
-        _system, user = render_estimation_prompt(
-            request,
-            version=version,
-            project_metadata=session.metadata,
-        )
-        messages = session.history.to_messages_list(
-            session.metadata,
-            render_system=_render_system,
-        )
-        messages.append({"role": "user", "content": user})
-        result = LLMService(settings).generate_from_messages(
-            messages,
+        _text, result = estimation_service.estimate_conversational(
+            session,
+            transcript=transcript,
+            prompt_version=version,
             attachments=uploaded,
         )
     except AttachmentValidationError as exc:
@@ -347,12 +327,6 @@ async def estimate_session(
             detail=f"LLM provider error: {exc}",
         ) from exc
 
-    session.metadata = merge_project_metadata(
-        session.metadata,
-        transcript=transcript,
-        estimation=result.estimation,
-    )
-    session.history.append_turn(user=transcript, assistant=result.estimation)
     observation = _record_turn_observed(
         session=session,
         transcript=transcript,
