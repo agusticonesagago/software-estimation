@@ -11,6 +11,8 @@ from app.generation.cag.semantic import EstimationSemanticCache
 from app.config import get_settings
 from app.generation.rag.chunker import JSONStructuralChunker
 from app.generation.rag.embedder import OpenAIEmbedder
+from app.generation.rag.idempotency import IdempotencyStore
+from app.generation.rag.retrieval.reranker import CrossEncoderReranker
 from app.generation.cag.cache import EstimationCache
 from app.generation.cag.estimation import EstimationService
 from app.foundation.llm.service import LLMService
@@ -128,3 +130,23 @@ def get_session_store() -> SessionStore:
     :raises: Does not raise under normal operation.
     """
     return session_store
+
+
+@lru_cache
+def get_idempotency_store() -> IdempotencyStore:
+    """Return the estimate idempotency cache (Redis or in-memory).
+
+    :return: Process-wide ``IdempotencyStore``.
+    :raises: Does not raise under normal operation.
+    """
+    return IdempotencyStore.from_settings(get_settings())
+
+
+@lru_cache
+def get_reranker() -> CrossEncoderReranker:
+    """Return the lazily-loaded cross-encoder reranker singleton.
+
+    :return: ``CrossEncoderReranker`` bound to ``Settings.reranker_model``.
+    :raises: Does not raise under normal operation (weights load on first use).
+    """
+    return CrossEncoderReranker.from_settings()

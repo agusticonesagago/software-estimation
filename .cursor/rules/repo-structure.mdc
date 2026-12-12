@@ -17,7 +17,9 @@ software-estimation/
 │   ├── api/                         # HTTP only (thin; no prompt/LLM orchestration)
 │   │   ├── estimations.py           # POST /api/v1/estimate
 │   │   ├── sessions.py              # POST /sessions, …/estimate multipart
-│   │   └── embeddings.py            # POST /embeddings/ingest, POST /search
+│   │   ├── embeddings.py            # POST /embeddings/ingest, POST /search
+│   │   ├── retrieval.py             # POST /v1/retrieval/search
+│   │   └── rag_estimate.py          # POST /v1/estimate/from-transcript
 │   ├── domain/
 │   │   └── schemas/                 # Pydantic request/response models
 │   ├── foundation/                  # Shared infrastructure
@@ -30,7 +32,7 @@ software-estimation/
 │   │   ├── agentic/                 # Boss / Critic (ACB)
 │   │   ├── cag/                     # Exact/semantic cache + EstimationService
 │   │   ├── conversation/            # Sessions, tier, compression
-│   │   └── rag/                     # Chunk / embed / ingest / search helpers
+│   │   └── rag/                     # Chunk/embed + RAG E2E + retrieval/reranker
 │   └── ingestion/                   # Reserved (catalog / parsers / PII)
 ├── docs/
 ├── tests/
@@ -64,7 +66,7 @@ software-estimation/
 | Input / output guardrails | `app/foundation/guardrails/` |
 | Exact / semantic cache | `app/generation/cag/` |
 | ORM / engine / pgvector | `app/foundation/persistence/` |
-| RAG chunk/embed/persist/search logic | `app/generation/rag/` |
+| RAG chunk/embed/persist/search + grounded estimate | `app/generation/rag/` (+ `retrieval/` for reranker) |
 | Versioned Jinja2 prompts | `app/foundation/prompts/<use_case>/<version>/` |
 | Request/response shapes | `app/domain/schemas/` |
 | Env settings | `app/config.py` + `.env.example` |

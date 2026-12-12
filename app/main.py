@@ -11,6 +11,8 @@ from app.config import get_settings
 from app.foundation.persistence.session import dispose_engine, init_engine
 from app.api.embeddings import router as embeddings_router
 from app.api.estimations import router as estimations_router
+from app.api.rag_estimate import router as rag_estimate_router
+from app.api.retrieval import router as retrieval_router
 from app.api.sessions import router as sessions_router
 from app.logging_config import configure_logging
 from app.domain.schemas.estimation import HealthResponse
@@ -41,6 +43,20 @@ OPENAPI_TAGS = [
             "search over embedded chunks (no vector index yet)."
         ),
     },
+    {
+        "name": "retrieval",
+        "description": (
+            "Metadata-filtered vector retrieval with optional cross-encoder "
+            "rerank (Session 09–10)."
+        ),
+    },
+    {
+        "name": "rag-estimate",
+        "description": (
+            "Grounded engineer-day estimates from meeting transcripts via the "
+            "RAG loop (reformulate → retrieve → assemble → generate)."
+        ),
+    },
 ]
 
 OPENAPI_DESCRIPTION = """
@@ -68,6 +84,8 @@ server environment variables (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`).
 4. Multi-turn estimate under `/api/v1/sessions/{session_id}/...` (session 05)
 5. `POST /embeddings/ingest` - persist budget chunks + embeddings (session 08)
 6. `POST /search` - cosine nearest-neighbour search over chunks (session 08)
+7. `POST /v1/retrieval/search` - filtered retrieval (+ optional rerank)
+8. `POST /v1/estimate/from-transcript` - grounded RAG estimate (session 09)
 """
 
 
@@ -115,6 +133,8 @@ app.include_router(
     prefix="/api/v1",
 )
 app.include_router(embeddings_router)
+app.include_router(retrieval_router)
+app.include_router(rag_estimate_router)
 
 
 @app.get(

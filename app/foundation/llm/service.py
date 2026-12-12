@@ -33,11 +33,18 @@ class LLMService:
         self.last_prompt_tokens: int | None = None
         self.last_completion_tokens: int | None = None
 
-    def generate(self, system: str, user: str) -> LLMResult:
+    def generate(
+        self,
+        system: str,
+        user: str,
+        *,
+        model_override: str | None = None,
+    ) -> LLMResult:
         """Generate an estimation from separate system and user messages.
 
         :arg system: Rendered system prompt (instructions + examples).
         :arg user: Rendered user prompt (project description wrapper).
+        :arg model_override: Optional LiteLLM model id (with or without provider).
         :return: Provider-normalized free-text estimation result.
         :raises ValueError: If ``LLM_PROVIDER`` is unsupported or the API key is missing.
         :raises Exception: Propagates provider/network errors from LiteLLM.
@@ -46,7 +53,8 @@ class LLMService:
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
-            ]
+            ],
+            model_override=model_override,
         )
 
     def _make_result(
@@ -151,18 +159,38 @@ class LLMService:
             attachments=attachments,
         )
 
-    def _complete_messages(self, messages: list[dict[str, Any]]) -> LLMResult:
+    def _resolve_litellm_model(self, model_override: str | None) -> tuple[str, str]:
+        """Resolve the LiteLLM model string and display model id.
+
+        :arg model_override: Optional override (bare id or ``provider/model``).
+        :return: ``(litellm_model, display_model)``.
+        :raises: Does not raise under normal operation.
+        """
+        if not model_override:
+            return self.settings.litellm_model, self.settings.resolved_model
+        if "/" in model_override:
+            return model_override, model_override.split("/", 1)[1]
+        return f"{self.settings.llm_provider.value}/{model_override}", model_override
+
+    def _complete_messages(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        model_override: str | None = None,
+    ) -> LLMResult:
         """Run LiteLLM chat completions on a prepared messages list.
 
         :arg messages: Full chat payload including system when present.
+        :arg model_override: Optional LiteLLM model id override.
         :return: Normalized LLM result.
         :raises ValueError: If the provider or API key is invalid.
         :raises Exception: Propagates LiteLLM/provider errors.
         """
         provider = self._resolve_provider()
+        litellm_model, display_model = self._resolve_litellm_model(model_override)
         started = time.perf_counter()
         response = completion(
-            model=self.settings.litellm_model,
+            model=litellm_model,
             messages=messages,
             temperature=_LLM_TEMPERATURE,
             max_tokens=_LLM_MAX_TOKENS,
@@ -175,7 +203,7 @@ class LLMService:
         prompt_tokens, completion_tokens = self._usage_tokens(usage)
         return self._make_result(
             estimation=content,
-            model=self.settings.resolved_model,
+            model=display_model,
             provider=provider.value,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,

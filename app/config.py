@@ -114,6 +114,73 @@ class Settings(BaseSettings):
         ),
     )
 
+    # ---- RAG estimation / retrieval (Session 09–10 prerequisites) ----------
+    reformulation_model: str | None = Field(
+        default=None,
+        description=(
+            "Optional model override for transcript → EstimationQuery "
+            "(env: REFORMULATION_MODEL). Defaults to LLM_MODEL."
+        ),
+    )
+    rag_generation_model: str | None = Field(
+        default=None,
+        description=(
+            "Optional model override for grounded Estimate generation "
+            "(env: RAG_GENERATION_MODEL). Defaults to LLM_MODEL."
+        ),
+    )
+    retrieval_top_k: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Final vector retrieval size when not reranking (env: RETRIEVAL_TOP_K).",
+    )
+    retrieval_distance_threshold: float = Field(
+        default=0.6,
+        ge=0.0,
+        le=2.0,
+        description=(
+            "Cosine distance ceiling for soft-fail retrieval "
+            "(env: RETRIEVAL_DISTANCE_THRESHOLD)."
+        ),
+    )
+    max_context_tokens: int = Field(
+        default=8192,
+        ge=512,
+        description="Token budget for assembled <source> context (env: MAX_CONTEXT_TOKENS).",
+    )
+    idempotency_ttl: int = Field(
+        default=86400,
+        ge=1,
+        description="TTL for estimate idempotency keys in seconds (env: IDEMPOTENCY_TTL).",
+    )
+    reranker_enabled: bool = Field(
+        default=False,
+        description=(
+            "When true, vector recall is rescored with the cross-encoder "
+            "(env: RERANKER_ENABLED)."
+        ),
+    )
+    reranker_model: str = Field(
+        default="cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+        description="sentence-transformers cross-encoder id (env: RERANKER_MODEL).",
+    )
+    retrieval_recall_top_k: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description=(
+            "Candidate pool size before cross-encoder rerank "
+            "(env: RETRIEVAL_RECALL_TOP_K)."
+        ),
+    )
+    rerank_top_n: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        description="Chunks kept after cross-encoder rerank (env: RERANK_TOP_N).",
+    )
+
     default_openai_model: str = Field(default="gpt-4o-mini", exclude=True)
     default_anthropic_model: str = Field(
         default="claude-haiku-4-5-20251001", exclude=True

@@ -32,3 +32,6 @@ evals/stress/fixtures/*.pdf
 *.swp
 .DS_Store
 Thumbs.db
+
+# Local final-project notes (not session delivery)
+docs/final-project/

@@ -28,7 +28,9 @@ from app.dependencies import (  # noqa: E402
     get_embedder,
     get_estimation_service,
     get_exact_cache,
+    get_idempotency_store,
     get_llm_service,
+    get_reranker,
     get_semantic_cache,
 )
 from app.main import app  # noqa: E402
@@ -50,6 +52,8 @@ def _clear_settings_cache() -> None:
     get_semantic_cache.cache_clear()
     get_chunker.cache_clear()
     get_embedder.cache_clear()
+    get_idempotency_store.cache_clear()
+    get_reranker.cache_clear()
     yield
     get_settings.cache_clear()
     get_llm_service.cache_clear()
@@ -58,6 +62,8 @@ def _clear_settings_cache() -> None:
     get_semantic_cache.cache_clear()
     get_chunker.cache_clear()
     get_embedder.cache_clear()
+    get_idempotency_store.cache_clear()
+    get_reranker.cache_clear()
 
 
 @pytest.fixture(autouse=True)
