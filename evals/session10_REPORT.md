@@ -46,19 +46,24 @@ Measured 2026-12-12 against ingested `budgets_sample_es.json` (39 chunks), Docke
 | Q4 | 1.00 | 1.00 | 1.00 | 1.00 |
 | Q5 | 0.60 | 0.60 | 0.60 | 0.60 |
 
-### Notes from the run
+### Notes from the run — why A≈B≈C≈D on precision
 
-- With a Spanish corpus + Spanish FTS, hybrid logs non-zero `lexical_hits` and RRF receives both ranked lists.
-- Precision@5 still stays flat across A–D on this golden set: dense retrieval already puts the annotated budgets in the top-5, so RRF/rerank reshuffle chunks without changing budget-level hits.
-- Rerank (C/D) multiplies latency (~2.2s/query on CPU) with no precision@5 gain here.
+The flat table is **expected** on this toy benchmark, not a sign that hybrid/rerank are broken:
+
+- **Tiny, clean corpus.** Only ~15 budgets / 39 short component chunks. Dense embeddings already separate domains (fintech vs healthcare vs IoT) with little lexical noise.
+- **Simple, short queries.** Golden queries are one-liners that restate distinctive terms already in the chunk text (`OAuth`, `PSD2`, `FHIR`, `Stripe`). There is almost no paraphrase difficulty, multi-intent messiness, or long-tail vocabulary where FTS or a cross-encoder usually win.
+- **Easy ranking problem.** Vector alone puts the right `budget_id`s in the top-5. Hybrid still fires (`lexical_hits` ≈ 7–12) and RRF/rerank reshuffle *which chunk* is first, but **budget-level precision@5** does not move.
+- **Rerank cost with no headroom.** C/D spend ~2.2 s/query on a CPU cross-encoder over a pool that is already nearly correct — classic latency without measurable relevance gain.
+
+Hybrid/rerank typically pay off on **harder** regimes: large noisy corpora, long messy transcripts, acronym/keyword mismatches, and near-duplicate distractors. This sample does not stress those failure modes.
 
 ## Conclusion
 
-On **this** Spanish corpus and golden set I would keep **config A (vector, no rerank)** as the default:
+For **this** project setup I would ship **config A (vector, no rerank)** as the default:
 
-1. Hybrid (B) proves the lexical branch works, but does not lift precision@5 vs vector alone.
-2. Rerank (C/D) leaves precision@5 flat at 0.76 while adding ~2s/query — not justified as the default on this set.
-3. Prefer hybrid when queries are keyword-heavy / acronym-heavy and the vector top-k is weak; re-measure on a larger Spanish corpus before promoting B/D.
+1. On short, unambiguous sample queries, dense retrieval already saturates precision@5 (~0.76); B does not improve the metric even though the Spanish lexical branch works.
+2. Rerank (C/D) does not buy relevance here and multiplies latency by ~1000× — not justified for interactive estimate flows on this corpus.
+3. Keep hybrid + optional rerank behind flags for when the index grows and queries become longer/noisier; re-measure before promoting B/D.
 
 ## Config knobs (no code change)
 
