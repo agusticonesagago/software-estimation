@@ -63,6 +63,7 @@ async def from_transcript(body: EstimateRequest) -> Estimate:
         estimate = await estimate_from_transcript(
             body.transcript,
             idempotency_key=body.idempotency_key,
+            search_mode=body.search_mode,
             rerank=body.rerank,
         )
     except RagError as exc:

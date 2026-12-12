@@ -46,8 +46,8 @@ OPENAPI_TAGS = [
     {
         "name": "retrieval",
         "description": (
-            "Metadata-filtered vector retrieval with optional cross-encoder "
-            "rerank (Session 09–10)."
+            "Vector or hybrid (RRF) retrieval with optional cross-encoder "
+            "rerank (Session 10)."
         ),
     },
     {

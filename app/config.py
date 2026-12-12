@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -154,11 +155,23 @@ class Settings(BaseSettings):
         ge=1,
         description="TTL for estimate idempotency keys in seconds (env: IDEMPOTENCY_TTL).",
     )
+    retrieval_search_mode: Literal["vector", "hybrid"] = Field(
+        default="vector",
+        description=(
+            "Default retrieval mode: dense-only or dense+lexical RRF hybrid "
+            "(env: RETRIEVAL_SEARCH_MODE)."
+        ),
+    )
+    rrf_k: int = Field(
+        default=60,
+        ge=1,
+        description="RRF smoothing constant for hybrid fusion (env: RRF_K).",
+    )
     reranker_enabled: bool = Field(
         default=False,
         description=(
-            "When true, vector recall is rescored with the cross-encoder "
-            "(env: RERANKER_ENABLED)."
+            "When true, wide recall is rescored with the cross-encoder "
+            "(env: RERANKER_ENABLED). Toggle without code changes."
         ),
     )
     reranker_model: str = Field(
@@ -170,7 +183,7 @@ class Settings(BaseSettings):
         ge=1,
         le=200,
         description=(
-            "Candidate pool size before cross-encoder rerank "
+            "Candidate pool size before cross-encoder rerank / hybrid fusion "
             "(env: RETRIEVAL_RECALL_TOP_K)."
         ),
     )

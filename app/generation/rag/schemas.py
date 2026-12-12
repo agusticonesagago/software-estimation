@@ -577,6 +577,13 @@ class RetrievalRequest(BaseModel):
         le=2.0,
         description="Cosine distance ceiling for soft-fail.",
     )
+    search_mode: Literal["vector", "hybrid"] | None = Field(
+        default=None,
+        description=(
+            "Override settings.retrieval_search_mode: dense-only or "
+            "dense+lexical RRF hybrid."
+        ),
+    )
     sectors: list[str] | None = Field(
         default=None,
         description="Optional client_sector allowlist.",
@@ -616,6 +623,7 @@ class EstimateRequest(BaseModel):
                         "They need BaFin-aware controls and a 6-month MVP."
                     ),
                     "idempotency_key": "demo-key-1",
+                    "search_mode": "hybrid",
                     "rerank": False,
                 }
             ]
@@ -632,6 +640,10 @@ class EstimateRequest(BaseModel):
         default=None,
         max_length=128,
         description="Optional key to reuse a prior estimate without re-running LLMs.",
+    )
+    search_mode: Literal["vector", "hybrid"] | None = Field(
+        default=None,
+        description="Override settings.retrieval_search_mode for this request.",
     )
     rerank: bool | None = Field(
         default=None,

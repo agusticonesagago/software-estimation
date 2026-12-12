@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 from uuid import uuid4
 
 import structlog
@@ -21,7 +22,7 @@ from app.generation.rag.json_parse import parse_model_json
 from app.generation.rag.observability import log_stage
 from app.generation.rag.prompt_builder import build_system_prompt, build_user_message
 from app.generation.rag.query_reformulator import compose_search_text, reformulate_query
-from app.generation.rag.retriever import retrieve
+from app.generation.rag.retrieval.pipeline import retrieve
 from app.generation.rag.schemas import ClientSector, Estimate, EstimationQuery
 from app.generation.rag.validation import check_coherence, validate_citations
 
@@ -124,6 +125,7 @@ async def estimate_from_transcript(
     transcript: str,
     *,
     idempotency_key: str | None = None,
+    search_mode: Literal["vector", "hybrid"] | None = None,
     rerank: bool | None = None,
     llm_service: LLMService | None = None,
     idempotency_store: IdempotencyStore | None = None,
@@ -136,6 +138,7 @@ async def estimate_from_transcript(
 
     :arg transcript: Raw client meeting transcript.
     :arg idempotency_key: When set, repeated calls reuse the cached estimate.
+    :arg search_mode: Override ``settings.retrieval_search_mode``.
     :arg rerank: Override ``settings.reranker_enabled`` for this request.
     :arg llm_service: Optional injectible LLM wrapper (tests).
     :arg idempotency_store: Optional injectible store (tests).
@@ -171,16 +174,24 @@ async def estimate_from_transcript(
             raise GenerationError("Embedding service is not available (no OpenAI key).")
         query_embedding = await asyncio.to_thread(embedder.embed_one, search_text)
 
+    resolved_mode = search_mode or settings.retrieval_search_mode
     use_rerank = settings.reranker_enabled if rerank is None else rerank
     sector = _normalize_sector(query.sector)
     sectors = [sector] if sector else None
-    with log_stage("retrieval", request_id, sectors=sectors, rerank=use_rerank):
+    with log_stage(
+        "retrieval",
+        request_id,
+        sectors=sectors,
+        search_mode=resolved_mode,
+        rerank=use_rerank,
+    ):
         session_factory = get_session_factory()
         async with session_factory() as session:
             retrieval = await retrieve(
                 session,
                 query_embedding,
                 query_text=search_text,
+                search_mode=resolved_mode,
                 sectors=sectors,
                 rerank=use_rerank,
                 settings=settings,

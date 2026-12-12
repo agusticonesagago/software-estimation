@@ -43,6 +43,8 @@ def test_retrieval_search_happy_path(client: TestClient) -> None:
                 "query_text": "finance authentication platform",
                 "top_k": 5,
                 "distance_threshold": 0.6,
+                "search_mode": "hybrid",
+                "rerank": False,
             },
         )
     assert response.status_code == 200

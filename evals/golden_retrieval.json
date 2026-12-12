@@ -1,0 +1,38 @@
+{
+  "description": "Session 10 golden set for retrieval evaluation over data/budgets_sample.json. Five domain queries with hand-annotated relevant budget_ids. A retrieved chunk counts as relevant iff its parent budget_id is in relevant_budget_ids. Distractors are cross-sector near-misses (same keywords, wrong domain).",
+  "corpus": "data/budgets_sample.json",
+  "chunk_types": ["budget_component"],
+  "k": 5,
+  "queries": [
+    {
+      "id": "Q1",
+      "query": "Mobile banking application with OAuth2 authentication, PSD2 open banking compliance and a secure transaction API.",
+      "relevant_budget_ids": ["BUD-2024-001"],
+      "note": "Fintech mobile banking / OAuth / PSD2. Trap: merchant payouts (BUD-2024-008) is finance but not banking auth."
+    },
+    {
+      "id": "Q2",
+      "query": "Headless e-commerce storefront with product catalog, Stripe checkout and personalized product recommendations.",
+      "relevant_budget_ids": ["BUD-2024-002", "BUD-2023-009"],
+      "note": "E-commerce checkout + recommendations. Trap: media VOD billing (BUD-2023-007) shares subscription language."
+    },
+    {
+      "id": "Q3",
+      "query": "Patient appointment booking portal with HL7 FHIR integration and clinical scheduling workflows.",
+      "relevant_budget_ids": ["BUD-2023-003"],
+      "note": "Healthcare appointments / FHIR. Trap: medication reminders (BUD-2024-010) is healthcare but not scheduling."
+    },
+    {
+      "id": "Q4",
+      "query": "Industrial IoT dashboard for factory line KPIs, anomaly alerts and predictive maintenance scoring on CNC machines.",
+      "relevant_budget_ids": ["BUD-2024-004", "BUD-2022-011"],
+      "note": "Industrial monitoring / predictive maintenance. Trap: warehouse logistics (BUD-2023-013) is industrial-adjacent but not telemetry."
+    },
+    {
+      "id": "Q5",
+      "query": "Merchant payouts ledger with reconciliation exports, double-entry bookkeeping and settlement reports.",
+      "relevant_budget_ids": ["BUD-2024-008"],
+      "note": "Fintech ledger / reconciliation. Trap: mobile banking (BUD-2024-001) is finance but different product."
+    }
+  ]
+}

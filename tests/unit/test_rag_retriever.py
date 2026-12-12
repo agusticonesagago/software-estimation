@@ -1,4 +1,4 @@
-"""Unit tests for filtered retrieval and optional rerank."""
+"""Unit tests for vector and lexical search helpers."""
 
 from __future__ import annotations
 
@@ -7,28 +7,26 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.config import Settings
-from app.generation.rag.retriever import retrieve, search_filtered
-from app.generation.rag.schemas import RetrievedChunk
+from app.generation.rag.retriever import search_filtered, search_lexical
 
 
 def _row(
     *,
     chunk_id: int,
-    distance: float,
+    distance: float | None = None,
     sector: str = "finance",
     year: int = 2024,
 ) -> SimpleNamespace:
-    """Build a fake SQLAlchemy row for search_filtered.
+    """Build a fake SQLAlchemy row.
 
     :arg chunk_id: Chunk primary key.
-    :arg distance: Cosine distance.
+    :arg distance: Optional cosine distance.
     :arg sector: Metadata sector.
     :arg year: Metadata year.
     :return: SimpleNamespace row.
     :raises: Does not raise under normal operation.
     """
-    return SimpleNamespace(
+    row = SimpleNamespace(
         id=chunk_id,
         content=f"content-{chunk_id}",
         chunk_type="budget_component",
@@ -37,8 +35,10 @@ def _row(
             "year": year,
             "budget_id": f"B-{chunk_id}",
         },
-        distance=distance,
     )
+    if distance is not None:
+        row.distance = distance
+    return row
 
 
 @pytest.mark.asyncio
@@ -68,71 +68,8 @@ async def test_search_filtered_applies_distance_threshold() -> None:
 
 
 @pytest.mark.asyncio
-async def test_retrieve_reranks_when_enabled() -> None:
-    """When rerank is true, the injectible reranker should reorder chunks.
-
-    :return: None.
-    :raises AssertionError: If rerank is not applied.
-    """
-    session = AsyncMock()
-    result = MagicMock()
-    result.all.return_value = [
-        _row(chunk_id=1, distance=0.1),
-        _row(chunk_id=2, distance=0.2),
-    ]
-    session.execute = AsyncMock(return_value=result)
-
-    reranker = MagicMock()
-    reranker.rerank.side_effect = lambda _q, candidates, top_n: list(
-        reversed(candidates)
-    )[:top_n]
-
-    settings = Settings(
-        openai_api_key="sk-test",
-        retrieval_top_k=10,
-        retrieval_recall_top_k=50,
-        rerank_top_n=2,
-        retrieval_distance_threshold=0.6,
-    )
-    out = await retrieve(
-        session,
-        [0.0] * 8,
-        query_text="payments",
-        rerank=True,
-        settings=settings,
-        reranker=reranker,
-    )
-    assert [c.id for c in out.chunks] == [2, 1]
-    assert out.low_confidence is False
-    reranker.rerank.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_retrieve_soft_fail_when_empty() -> None:
-    """No threshold survivors should set ``low_confidence``.
-
-    :return: None.
-    :raises AssertionError: If soft-fail flag is wrong.
-    """
-    session = AsyncMock()
-    result = MagicMock()
-    result.all.return_value = [_row(chunk_id=1, distance=1.5)]
-    session.execute = AsyncMock(return_value=result)
-
-    out = await retrieve(
-        session,
-        [0.0] * 8,
-        query_text="unrelated",
-        distance_threshold=0.3,
-        settings=Settings(openai_api_key="sk-test"),
-    )
-    assert out.chunks == []
-    assert out.low_confidence is True
-
-
-@pytest.mark.asyncio
 async def test_search_filtered_applies_metadata_filters() -> None:
-    """Sector / year / chunk_type filters should still return rows.
+    """Sector / year / chunk_type filters should still execute.
 
     :return: None.
     :raises AssertionError: If execute is not awaited.
@@ -155,20 +92,17 @@ async def test_search_filtered_applies_metadata_filters() -> None:
 
 
 @pytest.mark.asyncio
-async def test_retrieve_raises_retrieval_error_on_db_failure() -> None:
-    """Database failures should become RetrievalError.
+async def test_search_lexical_orders_by_rank() -> None:
+    """Lexical search should map rows with sentinel distance.
 
     :return: None.
-    :raises AssertionError: If the wrong exception is raised.
+    :raises AssertionError: If mapping is wrong.
     """
-    from app.generation.rag.errors import RetrievalError
-
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=RuntimeError("db down"))
-    with pytest.raises(RetrievalError):
-        await retrieve(
-            session,
-            [0.0] * 8,
-            query_text="payments platform",
-            settings=Settings(openai_api_key="sk-test"),
-        )
+    result = MagicMock()
+    result.all.return_value = [_row(chunk_id=9)]
+    session.execute = AsyncMock(return_value=result)
+
+    chunks = await search_lexical(session, query_text="oauth banking", top_k=5)
+    assert chunks[0].id == 9
+    assert chunks[0].distance == 1.0

@@ -6,8 +6,8 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, Computed, DateTime, ForeignKey, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.generation.rag.schemas import EMBEDDING_DIMENSIONS
@@ -61,6 +61,13 @@ class ChunkRow(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(
         Vector(EMBEDDING_DIMENSIONS),
+        nullable=True,
+    )
+    # Session 10: STORED generated tsvector for the lexical hybrid branch.
+    # Regconfig ``spanish`` must match migration 0002 and plainto_tsquery calls.
+    content_tsv: Mapped[Any | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('spanish', content)", persisted=True),
         nullable=True,
     )
     chunk_metadata: Mapped[dict[str, Any]] = mapped_column(

@@ -1,4 +1,4 @@
-"""``POST /v1/retrieval/search`` — metadata-filtered semantic retrieval."""
+"""``POST /v1/retrieval/search`` — vector / hybrid retrieval with optional rerank."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.config import Settings, get_settings
 from app.dependencies import get_embedder
 from app.foundation.persistence.session import get_session
 from app.generation.rag.errors import RetrievalError
-from app.generation.rag.retriever import retrieve
+from app.generation.rag.retrieval.pipeline import retrieve
 from app.generation.rag.schemas import ErrorResponse, RetrievalRequest, RetrievalResult
 from app.logging_config import get_tracer_logger
 
@@ -25,15 +25,15 @@ _trace = get_tracer_logger()
     "/search",
     response_model=RetrievalResult,
     status_code=status.HTTP_200_OK,
-    summary="Filtered semantic retrieval",
+    summary="Vector or hybrid retrieval",
     description=(
-        "Embeds ``query_text``, runs cosine k-NN with an optional distance "
-        "threshold and metadata filters, and optionally rescores the recall "
-        "set with the Session 10 cross-encoder. Soft-fail "
-        "(``low_confidence=true``) is a 200, not an error. Hybrid / RRF is "
-        "not enabled on this endpoint yet."
+        "Embeds ``query_text`` and runs cosine k-NN. With ``search_mode=hybrid`` "
+        "also runs the Spanish full-text branch and fuses both rankings with RRF "
+        "(positions, not raw scores). Optional cross-encoder rerank: recall "
+        "``RETRIEVAL_RECALL_TOP_K`` (default 50) then keep ``RERANK_TOP_N`` "
+        "(default 5). Soft-fail (``low_confidence=true``) is a 200."
     ),
-    response_description="Ranked chunks under the relevance threshold.",
+    response_description="Ranked chunks for the resolved search mode.",
     responses={
         status.HTTP_200_OK: {
             "description": "Retrieval completed (may be low-confidence).",
@@ -58,7 +58,7 @@ async def search_retrieval(
     session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> RetrievalResult:
-    """Return the best chunks for the query with optional rerank.
+    """Return the best chunks for the query under the resolved search mode.
 
     :arg body: Retrieval payload.
     :arg session: Async database session.
@@ -67,6 +67,7 @@ async def search_retrieval(
     :raises HTTPException: 500 when embedder is missing; 502 on search failure.
     """
     request_id = str(uuid4())
+    search_mode = body.search_mode or settings.retrieval_search_mode
     use_rerank = (
         settings.reranker_enabled if body.rerank is None else body.rerank
     )
@@ -77,6 +78,7 @@ async def search_retrieval(
         query_text=body.query_text,
         top_k=body.top_k,
         distance_threshold=body.distance_threshold,
+        search_mode=search_mode,
         rerank=use_rerank,
     )
     embedder = get_embedder()
@@ -92,6 +94,7 @@ async def search_retrieval(
             session,
             query_embedding,
             query_text=body.query_text,
+            search_mode=search_mode,
             top_k=body.top_k,
             distance_threshold=body.distance_threshold,
             sectors=body.sectors,
