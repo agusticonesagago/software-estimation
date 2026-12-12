@@ -1,0 +1,732 @@
+[
+  {
+    "budget_id": "BUD-2024-001",
+    "client_metadata": {
+      "name": "FintechCorp",
+      "sector": "finance",
+      "country": "ES"
+    },
+    "project_summary": "API de banca móvil con autenticación OAuth 2.0 y cumplimiento PSD2",
+    "main_technology": "ruby_on_rails",
+    "year": 2024,
+    "total_estimated_hours": 480,
+    "components": [
+      {
+        "component_id": "AUTH-001",
+        "name": "Backend de autenticación OAuth 2.0",
+        "description": "Implementación de flujos OAuth 2.0 (código de autorización, refresh token) con gestión de sesión JWT, aislamiento multi-inquilino de tokens y limitación de tasa por cliente.",
+        "tech_stack": [
+          "ruby_on_rails",
+          "postgresql",
+          "redis"
+        ],
+        "estimated_hours": 120,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "API-001",
+        "name": "API REST de cuentas y pagos",
+        "description": "Endpoints REST para saldos, transferencias y exportación de extractos con claves de idempotencia y registro de auditoría.",
+        "tech_stack": [
+          "ruby_on_rails",
+          "postgresql"
+        ],
+        "estimated_hours": 200,
+        "complexity": "high",
+        "dependencies": [
+          "AUTH-001"
+        ]
+      },
+      {
+        "component_id": "COMP-001",
+        "name": "Controles de cumplimiento PSD2",
+        "description": "Ganchos de autenticación reforzada del cliente y registro de consentimientos alineados con los requisitos PSD2.",
+        "tech_stack": [
+          "ruby_on_rails"
+        ],
+        "estimated_hours": 160,
+        "complexity": "medium",
+        "dependencies": [
+          "AUTH-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-002",
+    "client_metadata": {
+      "name": "ShopFast",
+      "sector": "e-commerce",
+      "country": "PT"
+    },
+    "project_summary": "Checkout de comercio headless con Stripe y sincronización de inventario",
+    "main_technology": "nodejs",
+    "year": 2024,
+    "total_estimated_hours": 360,
+    "components": [
+      {
+        "component_id": "CHK-001",
+        "name": "Servicio de orquestación de checkout",
+        "description": "Validación del carrito, cálculo de impuestos y creación de PaymentIntent de Stripe con conciliación por webhooks.",
+        "tech_stack": [
+          "nodejs",
+          "typescript",
+          "redis"
+        ],
+        "estimated_hours": 140,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "INV-001",
+        "name": "Worker de sincronización de inventario",
+        "description": "Actualizaciones de stock nocturnas y casi en tiempo real desde webhooks ERP hacia el catálogo de productos.",
+        "tech_stack": [
+          "nodejs",
+          "postgresql"
+        ],
+        "estimated_hours": 120,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "CAT-001",
+        "name": "API GraphQL de catálogo de productos",
+        "description": "Esquema GraphQL optimizado para lectura de SKUs, variantes y tramos de precio.",
+        "tech_stack": [
+          "nodejs",
+          "graphql",
+          "postgresql"
+        ],
+        "estimated_hours": 100,
+        "complexity": "medium",
+        "dependencies": [
+          "INV-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2023-003",
+    "client_metadata": {
+      "name": "ClinicNet",
+      "sector": "healthcare",
+      "country": "ES"
+    },
+    "project_summary": "Portal de reserva de citas de pacientes con integración HL7 FHIR",
+    "main_technology": "python",
+    "year": 2023,
+    "total_estimated_hours": 420,
+    "components": [
+      {
+        "component_id": "FHIR-001",
+        "name": "Adaptador FHIR de pacientes",
+        "description": "Adaptador bidireccional HL7 FHIR R4 para recursos Patient y Appointment frente al HIS hospitalario.",
+        "tech_stack": [
+          "python",
+          "fastapi",
+          "postgresql"
+        ],
+        "estimated_hours": 180,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "BOOK-001",
+        "name": "UI de reserva de citas",
+        "description": "Calendario de reservas responsive con retención de huecos, recordatorios y políticas de cancelación.",
+        "tech_stack": [
+          "react",
+          "typescript"
+        ],
+        "estimated_hours": 140,
+        "complexity": "medium",
+        "dependencies": [
+          "FHIR-001"
+        ]
+      },
+      {
+        "component_id": "NOTIF-001",
+        "name": "Recordatorios SMS y correo",
+        "description": "Recordatorios de cita plantillados vía pasarela SMS y correo transaccional.",
+        "tech_stack": [
+          "python",
+          "celery",
+          "redis"
+        ],
+        "estimated_hours": 100,
+        "complexity": "low",
+        "dependencies": [
+          "BOOK-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-004",
+    "client_metadata": {
+      "name": "PlantOps",
+      "sector": "industrial",
+      "country": "DE"
+    },
+    "project_summary": "Cuadro de mando OT para KPIs de línea de fábrica y alertas de anomalías",
+    "main_technology": "dotnet",
+    "year": 2024,
+    "total_estimated_hours": 520,
+    "components": [
+      {
+        "component_id": "INGEST-001",
+        "name": "Ingesta de telemetría OPC-UA",
+        "description": "Ingesta de telemetría industrial OPC-UA desde controladores de línea hacia un bus de eventos.",
+        "tech_stack": [
+          "dotnet",
+          "influxdb"
+        ],
+        "estimated_hours": 200,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "DASH-001",
+        "name": "Cuadro de mando de KPIs de línea",
+        "description": "Visualización en tiempo casi real de OEE, throughput y tiempos de parada por línea de producción.",
+        "tech_stack": [
+          "react",
+          "dotnet"
+        ],
+        "estimated_hours": 180,
+        "complexity": "medium",
+        "dependencies": [
+          "INGEST-001"
+        ]
+      },
+      {
+        "component_id": "ALERT-001",
+        "name": "Motor de alertas de anomalías",
+        "description": "Detección de anomalías sobre series temporales de sensores y despacho de alertas a mantenimiento.",
+        "tech_stack": [
+          "dotnet",
+          "redis"
+        ],
+        "estimated_hours": 140,
+        "complexity": "medium",
+        "dependencies": [
+          "INGEST-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2022-005",
+    "client_metadata": {
+      "name": "EduPath",
+      "sector": "education",
+      "country": "FR"
+    },
+    "project_summary": "MVP de plataforma de aprendizaje con lecciones en vídeo y cuestionarios",
+    "main_technology": "django",
+    "year": 2022,
+    "total_estimated_hours": 300,
+    "components": [
+      {
+        "component_id": "LMS-001",
+        "name": "API de cursos e inscripción",
+        "description": "Gestión de cursos, matrículas y progreso del alumnado con roles de profesor y alumno.",
+        "tech_stack": [
+          "django",
+          "postgresql"
+        ],
+        "estimated_hours": 120,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "VID-001",
+        "name": "Integración de streaming de vídeo",
+        "description": "Integración con proveedor de streaming para lecciones en vídeo, subtítulos y control de acceso.",
+        "tech_stack": [
+          "django",
+          "s3"
+        ],
+        "estimated_hours": 100,
+        "complexity": "medium",
+        "dependencies": [
+          "LMS-001"
+        ]
+      },
+      {
+        "component_id": "QUIZ-001",
+        "name": "Motor de cuestionarios",
+        "description": "Cuestionarios autoevaluables con puntuación, reintentos y feedback inmediato.",
+        "tech_stack": [
+          "django"
+        ],
+        "estimated_hours": 80,
+        "complexity": "low",
+        "dependencies": [
+          "LMS-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-006",
+    "client_metadata": {
+      "name": "FleetGo",
+      "sector": "logistics",
+      "country": "ES"
+    },
+    "project_summary": "API de enrutado de última milla con app móvil para conductores",
+    "main_technology": "golang",
+    "year": 2024,
+    "total_estimated_hours": 440,
+    "components": [
+      {
+        "component_id": "ROUTE-001",
+        "name": "Servicio de optimización de rutas",
+        "description": "Optimización de rutas de última milla con ventanas horarias y capacidad de vehículos.",
+        "tech_stack": [
+          "golang",
+          "postgresql",
+          "redis"
+        ],
+        "estimated_hours": 200,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "DRV-001",
+        "name": "App móvil del conductor",
+        "description": "Aplicación móvil para conductores con navegación, prueba de entrega y estado de paradas.",
+        "tech_stack": [
+          "flutter",
+          "dart"
+        ],
+        "estimated_hours": 160,
+        "complexity": "high",
+        "dependencies": [
+          "ROUTE-001"
+        ]
+      },
+      {
+        "component_id": "TRACK-001",
+        "name": "Mapa de seguimiento en vivo",
+        "description": "Mapa en tiempo real de la flota para el centro de operaciones y el cliente final.",
+        "tech_stack": [
+          "react",
+          "typescript"
+        ],
+        "estimated_hours": 80,
+        "complexity": "medium",
+        "dependencies": [
+          "ROUTE-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2023-007",
+    "client_metadata": {
+      "name": "Streamify",
+      "sector": "media",
+      "country": "GB"
+    },
+    "project_summary": "Catálogo de vídeo bajo demanda y facturación de suscripciones",
+    "main_technology": "kotlin",
+    "year": 2023,
+    "total_estimated_hours": 500,
+    "components": [
+      {
+        "component_id": "CAT-007",
+        "name": "Servicio de catálogo de contenidos",
+        "description": "Catálogo de títulos VOD con metadatos, disponibilidad regional y listas de reproducción.",
+        "tech_stack": [
+          "kotlin",
+          "postgresql"
+        ],
+        "estimated_hours": 160,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "BILL-001",
+        "name": "Facturación de suscripciones",
+        "description": "Ciclos de facturación, prorrateo y cobros recurrentes para planes de suscripción.",
+        "tech_stack": [
+          "kotlin",
+          "stripe"
+        ],
+        "estimated_hours": 180,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "PLAY-001",
+        "name": "API de derechos de reproducción",
+        "description": "Comprobación de entitlements antes del playback y emisión de tokens de licencia temporales.",
+        "tech_stack": [
+          "kotlin",
+          "redis"
+        ],
+        "estimated_hours": 160,
+        "complexity": "high",
+        "dependencies": [
+          "CAT-007",
+          "BILL-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-008",
+    "client_metadata": {
+      "name": "PayLite",
+      "sector": "finance",
+      "country": "NL"
+    },
+    "project_summary": "Libro mayor de pagos a comercios con exportaciones de conciliación",
+    "main_technology": "java",
+    "year": 2024,
+    "total_estimated_hours": 380,
+    "components": [
+      {
+        "component_id": "LED-001",
+        "name": "Libro mayor de doble entrada",
+        "description": "Motor de contabilidad de doble entrada para asientos de liquidación y pagos a comercios.",
+        "tech_stack": [
+          "java",
+          "spring",
+          "postgresql"
+        ],
+        "estimated_hours": 180,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "PAYOUT-001",
+        "name": "Ejecutor de lotes de pagos",
+        "description": "Generación y envío de lotes de pagos a comercios con reintentos y estado de liquidación.",
+        "tech_stack": [
+          "java",
+          "kafka"
+        ],
+        "estimated_hours": 120,
+        "complexity": "high",
+        "dependencies": [
+          "LED-001"
+        ]
+      },
+      {
+        "component_id": "REC-001",
+        "name": "Exportación CSV de conciliación",
+        "description": "Exportaciones CSV de conciliación bancaria y de procesador de pagos para finanzas.",
+        "tech_stack": [
+          "java",
+          "s3"
+        ],
+        "estimated_hours": 80,
+        "complexity": "low",
+        "dependencies": [
+          "LED-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2023-009",
+    "client_metadata": {
+      "name": "CartHero",
+      "sector": "e-commerce",
+      "country": "IT"
+    },
+    "project_summary": "Recomendaciones personalizadas de productos para una tienda online",
+    "main_technology": "python",
+    "year": 2023,
+    "total_estimated_hours": 280,
+    "components": [
+      {
+        "component_id": "REC-009",
+        "name": "Jobs por lotes de recomendaciones",
+        "description": "Entrenamiento y materialización por lotes de recomendaciones de productos por usuario.",
+        "tech_stack": [
+          "python",
+          "spark",
+          "s3"
+        ],
+        "estimated_hours": 140,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "API-009",
+        "name": "API de recomendaciones",
+        "description": "Endpoints de recomendaciones en tiempo de consulta con filtrado por catálogo activo.",
+        "tech_stack": [
+          "python",
+          "fastapi",
+          "redis"
+        ],
+        "estimated_hours": 140,
+        "complexity": "medium",
+        "dependencies": [
+          "REC-009"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-010",
+    "client_metadata": {
+      "name": "MediTrack",
+      "sector": "healthcare",
+      "country": "ES"
+    },
+    "project_summary": "Recordatorios de adherencia a medicación para pacientes crónicos",
+    "main_technology": "nodejs",
+    "year": 2024,
+    "total_estimated_hours": 260,
+    "components": [
+      {
+        "component_id": "PLAN-001",
+        "name": "Servicio de plan de medicación",
+        "description": "Planes de medicación, dosis y horarios para pacientes crónicos con historial clínico.",
+        "tech_stack": [
+          "nodejs",
+          "postgresql"
+        ],
+        "estimated_hours": 120,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "PUSH-001",
+        "name": "Despachador de recordatorios push",
+        "description": "Envío de recordatorios push y SMS para adherencia al tratamiento prescrito.",
+        "tech_stack": [
+          "nodejs",
+          "redis"
+        ],
+        "estimated_hours": 140,
+        "complexity": "medium",
+        "dependencies": [
+          "PLAN-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2022-011",
+    "client_metadata": {
+      "name": "SteelSense",
+      "sector": "industrial",
+      "country": "PL"
+    },
+    "project_summary": "Puntuación de mantenimiento predictivo para máquinas CNC",
+    "main_technology": "python",
+    "year": 2022,
+    "total_estimated_hours": 340,
+    "components": [
+      {
+        "component_id": "FEAT-001",
+        "name": "Pipeline de características de sensores",
+        "description": "Extracción de características a partir de vibración y temperatura de máquinas CNC.",
+        "tech_stack": [
+          "python",
+          "pandas",
+          "postgresql"
+        ],
+        "estimated_hours": 160,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "MODEL-001",
+        "name": "Servicio de modelo de riesgo de fallo",
+        "description": "Puntuación de riesgo de fallo y ventanas de mantenimiento predictivo para CNC.",
+        "tech_stack": [
+          "python",
+          "fastapi"
+        ],
+        "estimated_hours": 180,
+        "complexity": "high",
+        "dependencies": [
+          "FEAT-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-012",
+    "client_metadata": {
+      "name": "CampusHub",
+      "sector": "education",
+      "country": "ES"
+    },
+    "project_summary": "Control de acceso al campus con credenciales QR",
+    "main_technology": "csharp",
+    "year": 2024,
+    "total_estimated_hours": 220,
+    "components": [
+      {
+        "component_id": "BADGE-001",
+        "name": "Emisor de credenciales QR",
+        "description": "Emisión y rotación de credenciales QR para acceso a edificios del campus.",
+        "tech_stack": [
+          "csharp",
+          "sqlserver"
+        ],
+        "estimated_hours": 100,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "GATE-001",
+        "name": "API de validación en tornos",
+        "description": "Validación en tornos/puertas con registro de accesos y revocación inmediata.",
+        "tech_stack": [
+          "csharp",
+          "redis"
+        ],
+        "estimated_hours": 120,
+        "complexity": "medium",
+        "dependencies": [
+          "BADGE-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2023-013",
+    "client_metadata": {
+      "name": "ParcelAir",
+      "sector": "logistics",
+      "country": "FR"
+    },
+    "project_summary": "Optimizador de ubicación en almacén para pedidos de salida",
+    "main_technology": "java",
+    "year": 2023,
+    "total_estimated_hours": 310,
+    "components": [
+      {
+        "component_id": "SLOT-001",
+        "name": "Optimizador de ubicación",
+        "description": "Optimización de slotting de picking para pedidos de salida en almacén.",
+        "tech_stack": [
+          "java",
+          "postgresql"
+        ],
+        "estimated_hours": 180,
+        "complexity": "high",
+        "dependencies": []
+      },
+      {
+        "component_id": "WMS-001",
+        "name": "Adaptador de integración WMS",
+        "description": "Adaptador hacia el WMS para ubicaciones, oleadas de picking y confirmaciones.",
+        "tech_stack": [
+          "java",
+          "rabbitmq"
+        ],
+        "estimated_hours": 130,
+        "complexity": "medium",
+        "dependencies": [
+          "SLOT-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-014",
+    "client_metadata": {
+      "name": "NewsPulse",
+      "sector": "media",
+      "country": "ES"
+    },
+    "project_summary": "CMS editorial con vistas previas SEO y publicación programada",
+    "main_technology": "nodejs",
+    "year": 2024,
+    "total_estimated_hours": 290,
+    "components": [
+      {
+        "component_id": "CMS-001",
+        "name": "API CMS de artículos",
+        "description": "API de CMS editorial para borradores, revisión y publicación de artículos.",
+        "tech_stack": [
+          "nodejs",
+          "postgresql"
+        ],
+        "estimated_hours": 150,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "SEO-001",
+        "name": "Servicio de vista previa SEO",
+        "description": "Generación de vistas previas SEO (title, description, OG) antes de publicar.",
+        "tech_stack": [
+          "nodejs"
+        ],
+        "estimated_hours": 70,
+        "complexity": "low",
+        "dependencies": [
+          "CMS-001"
+        ]
+      },
+      {
+        "component_id": "SCHED-001",
+        "name": "Worker de publicación programada",
+        "description": "Publicación diferida de contenidos según calendario editorial.",
+        "tech_stack": [
+          "nodejs",
+          "redis"
+        ],
+        "estimated_hours": 70,
+        "complexity": "medium",
+        "dependencies": [
+          "CMS-001"
+        ]
+      }
+    ]
+  },
+  {
+    "budget_id": "BUD-2024-015",
+    "client_metadata": {
+      "name": "HelpDesk AI",
+      "sector": "other",
+      "country": "ES"
+    },
+    "project_summary": "Asistente interno de triaje de tickets con alertas en Slack",
+    "main_technology": "python",
+    "year": 2024,
+    "total_estimated_hours": 240,
+    "components": [
+      {
+        "component_id": "TRIAGE-001",
+        "name": "Clasificador de triaje de tickets",
+        "description": "Clasificación automática de tickets internos por urgencia y equipo asignado.",
+        "tech_stack": [
+          "python",
+          "fastapi"
+        ],
+        "estimated_hours": 130,
+        "complexity": "medium",
+        "dependencies": []
+      },
+      {
+        "component_id": "SLACK-001",
+        "name": "Puente de alertas Slack",
+        "description": "Envío de alertas de triaje a canales Slack con enlaces al ticket.",
+        "tech_stack": [
+          "python",
+          "slack_sdk"
+        ],
+        "estimated_hours": 110,
+        "complexity": "low",
+        "dependencies": [
+          "TRIAGE-001"
+        ]
+      }
+    ]
+  }
+]

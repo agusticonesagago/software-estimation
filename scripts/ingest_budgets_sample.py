@@ -62,7 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     with httpx.Client(timeout=120.0) as client:
         for budget in budgets:
             budget_id = budget.get("budget_id", "unknown")
-            source_path = f"data/budgets_sample.json#{budget_id}"
+            # Keep source_path tied to the sample file so EN/ES corpora can coexist.
+            sample_key = args.sample.as_posix().replace("\\", "/")
+            if "data/" in sample_key:
+                sample_key = sample_key[sample_key.index("data/") :]
+            source_path = f"{sample_key}#{budget_id}"
             payload = {
                 "source_path": source_path,
                 "document_type": "historical_budget",

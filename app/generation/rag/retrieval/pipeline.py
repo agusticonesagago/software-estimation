@@ -141,7 +141,12 @@ async def retrieve(
         ordered = [candidates[chunk.id] for chunk in vector_chunks]
 
     if rerank and ordered:
-        active = reranker or CrossEncoderReranker.from_settings()
+        if reranker is None:
+            from app.dependencies import get_reranker
+
+            active = get_reranker()
+        else:
+            active = reranker
         recall_pool = ordered[:resolved_recall]
         final = await asyncio.to_thread(
             active.rerank,

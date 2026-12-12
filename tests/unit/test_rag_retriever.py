@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.generation.rag.retriever import search_filtered, search_lexical
+from app.generation.rag.retriever import _or_tsquery, search_filtered, search_lexical
 
 
 def _row(
@@ -89,6 +89,16 @@ async def test_search_filtered_applies_metadata_filters() -> None:
     )
     assert chunks[0].id == 3
     session.execute.assert_awaited()
+
+
+def test_or_tsquery_builds_to_tsquery_expression() -> None:
+    """OR tsquery helper should compile to a ``to_tsquery`` call.
+
+    :return: None.
+    :raises AssertionError: If the expression name is unexpected.
+    """
+    expr = _or_tsquery("banca móvil OAuth")
+    assert expr.name == "to_tsquery"
 
 
 @pytest.mark.asyncio

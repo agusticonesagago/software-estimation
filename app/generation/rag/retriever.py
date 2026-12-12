@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Integer, cast, func, select
+from sqlalchemy import Integer, String, cast, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.foundation.persistence.models import ChunkRow
 from app.generation.rag.schemas import RetrievedChunk
 
 # Must match migration 0002 / ChunkRow.content_tsv Computed expression.
+# Bound as a SQL literal (not a bind param): asyncpg cannot bind REGCONFIG.
 FTS_CONFIG = "spanish"
+_FTS_CONFIG_LITERAL = literal_column(f"'{FTS_CONFIG}'")
+
+
+def _or_tsquery(query_text: str) -> ColumnElement:
+    """Build an OR tsquery from natural-language text.
+
+    ``plainto_tsquery`` ANDs every token, which rarely matches a single chunk
+    for multi-term product queries. Hybrid recall converts ``&`` → ``|`` so
+    ``ts_rank_cd`` can still prefer chunks that hit more query terms.
+
+    :arg query_text: Natural-language query.
+    :return: SQLAlchemy expression yielding a ``tsquery``.
+    :raises: Does not raise under normal operation.
+    """
+    plain = func.plainto_tsquery(_FTS_CONFIG_LITERAL, query_text)
+    or_text = func.replace(cast(plain, String), " & ", " | ")
+    return func.to_tsquery(_FTS_CONFIG_LITERAL, or_text)
 
 
 def row_to_chunk(row, *, distance: float) -> RetrievedChunk:
@@ -137,8 +156,8 @@ async def search_lexical(
 ) -> list[RetrievedChunk]:
     """Rank chunks by full-text relevance over ``content_tsv``.
 
-    Uses ``plainto_tsquery`` + ``ts_rank_cd`` with the ``spanish`` regconfig
-    (must match the generated column). Returns most-relevant first. Distance
+    Uses Spanish FTS (``spanish`` regconfig) with OR-fused tokens from
+    ``plainto_tsquery`` + ``ts_rank_cd``. Returns most-relevant first. Distance
     is a display sentinel (1.0) because lexical hits have no cosine distance.
 
     :arg session: Async SQLAlchemy session.
@@ -151,7 +170,7 @@ async def search_lexical(
     :return: Chunks ordered by descending ``ts_rank_cd``.
     :raises Exception: Propagates database errors to the caller.
     """
-    tsquery = func.plainto_tsquery(FTS_CONFIG, query_text)
+    tsquery = _or_tsquery(query_text)
     rank = func.ts_rank_cd(ChunkRow.content_tsv, tsquery)
     stmt = (
         select(
