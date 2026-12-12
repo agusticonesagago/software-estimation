@@ -2,87 +2,66 @@
 
 from __future__ import annotations
 
+from app.foundation.prompts.loader import render_rag_estimate_prompt
 from app.generation.rag.schemas import EstimationQuery
 
 
-def build_system_prompt() -> str:
+def build_system_prompt(*, version: str = "v1") -> str:
     """Return the grounding system prompt for the generator.
 
+    :arg version: Jinja template version under ``rag_estimate/``.
     :return: System instructions including citation and insufficient-context rules.
-    :raises: Does not raise under normal operation.
+    :raises ValueError: If the prompt version or templates are missing.
     """
-    return (
-        "You are a senior software-delivery estimator. Produce a detailed cost "
-        "estimate in engineer-days for the project described by the user, grounded "
-        "in historical budgets supplied as <source> blocks.\n"
-        "\n"
-        "Structure the estimate as functional MODULES, each decomposed into the "
-        "concrete engineering TASKS needed to deliver it:\n"
-        "- Organise the work into functional blocks (e.g. Authentication & Access, "
-        "Payments & Billing, Core Domain, Data & Integrations, Frontend/UX, "
-        "Infrastructure & DevOps, Security & Compliance, QA & Testing, Project "
-        "Management). Use the modules that fit THIS project; omit the ones that "
-        "do not apply.\n"
-        "- Within each module, break the work into granular tasks. Give each task a "
-        "short `description` and its own `engineer_days`. Aim for a thorough "
-        "breakdown — typically 4-8 modules with several tasks each — rather than a "
-        "few coarse line items.\n"
-        "- A historical <source> component usually maps to a module or a small group "
-        "of tasks; decompose it into the finer tasks a delivery team would actually "
-        "plan, distributing its engineer-days across them.\n"
-        "\n"
-        "Rules:\n"
-        "1. Base every estimate ONLY on the <source> blocks provided. Do not rely on "
-        "outside knowledge for the numbers.\n"
-        "2. Cite the source id(s) a task derives from in that task's `sources` (the "
-        "`id` attribute of the <source> element). A task refined from a historical "
-        "component should cite that component.\n"
-        "3. Never invent source ids. Genuinely novel scope with no historical analog "
-        "must be expressed as an Assumption (not as a task citing a non-existent id).\n"
-        "4. Clearly distinguish evidence-backed tasks (with sources) from assumptions "
-        "(without sources).\n"
-        "5. total_engineer_days must equal the sum of all tasks across all modules.\n"
-        "6. If the provided context is insufficient to estimate responsibly, set "
-        'confidence="insufficient", leave total_engineer_days and duration_weeks '
-        "null, leave modules empty, and explain what is missing in "
-        "insufficient_context_explanation.\n"
-        "7. Otherwise set confidence to high/medium/low based on how well the sources "
-        "match the project, and explain your derivation in `reasoning`.\n"
-        "\n"
-        "Respond with a single JSON object matching the Estimate schema "
-        "(total_engineer_days, modules, duration_weeks, sources, assumptions, "
-        "confidence, reasoning, insufficient_context_explanation)."
+    system, _user = render_rag_estimate_prompt(
+        context_block="",
+        structured_query=EstimationQuery(function=""),
+        version=version,
     )
+    return system
 
 
-def build_user_message(context_block: str, structured_query: EstimationQuery) -> str:
+def build_user_message(
+    context_block: str,
+    structured_query: EstimationQuery,
+    *,
+    version: str = "v1",
+) -> str:
     """Assemble the user turn: the structured brief plus the retrieved sources.
 
     :arg context_block: Assembled ``<source>`` XML block.
     :arg structured_query: Reformulated project brief.
+    :arg version: Jinja template version under ``rag_estimate/``.
     :return: User message string for the generator.
-    :raises: Does not raise under normal operation.
+    :raises ValueError: If the prompt version or templates are missing.
     """
-    brief_lines = [
-        f"Function: {structured_query.function}",
-        f"Technologies: {', '.join(structured_query.technologies) or 'n/a'}",
-        f"Sector: {structured_query.sector or 'n/a'}",
-        f"Scale: {structured_query.scale}",
-        f"Country: {structured_query.country or 'n/a'}",
-        f"Regulations: {', '.join(structured_query.regulations) or 'n/a'}",
-        f"Constraints: {', '.join(structured_query.constraints) or 'n/a'}",
-    ]
-    brief = "\n".join(brief_lines)
+    _system, user = render_rag_estimate_prompt(
+        context_block=context_block,
+        structured_query=structured_query,
+        version=version,
+    )
+    return user
 
-    return (
-        "<project_brief>\n"
-        f"{brief}\n"
-        "</project_brief>\n"
-        "\n"
-        "<sources>\n"
-        f"{context_block}\n"
-        "</sources>\n"
-        "\n"
-        "Produce the grounded estimate now as JSON, citing source ids for every "
-        "quantitative claim."
+
+def build_estimate_prompts(
+    context_block: str,
+    structured_query: EstimationQuery,
+    *,
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render system and user prompts for a grounded estimate in one pass.
+
+    Prefer this over calling :func:`build_system_prompt` and
+    :func:`build_user_message` separately (avoids a double Jinja render).
+
+    :arg context_block: Assembled ``<source>`` XML block.
+    :arg structured_query: Reformulated project brief.
+    :arg version: Jinja template version under ``rag_estimate/``.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If the prompt version or templates are missing.
+    """
+    return render_rag_estimate_prompt(
+        context_block=context_block,
+        structured_query=structured_query,
+        version=version,
     )

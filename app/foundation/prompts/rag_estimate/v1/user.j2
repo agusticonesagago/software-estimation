@@ -1,0 +1,15 @@
+<project_brief>
+Function: {{ structured_query.function }}
+Technologies: {{ structured_query.technologies | join(", ") if structured_query.technologies else "n/a" }}
+Sector: {{ structured_query.sector or "n/a" }}
+Scale: {{ structured_query.scale }}
+Country: {{ structured_query.country or "n/a" }}
+Regulations: {{ structured_query.regulations | join(", ") if structured_query.regulations else "n/a" }}
+Constraints: {{ structured_query.constraints | join(", ") if structured_query.constraints else "n/a" }}
+</project_brief>
+
+<sources>
+{{ context_block }}
+</sources>
+
+Produce the grounded estimate now as JSON, citing source ids for every quantitative claim.

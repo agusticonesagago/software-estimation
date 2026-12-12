@@ -20,7 +20,7 @@ from app.generation.rag.errors import GenerationError, MalformedEstimateError
 from app.generation.rag.idempotency import IdempotencyStore
 from app.generation.rag.json_parse import parse_model_json
 from app.generation.rag.observability import log_stage
-from app.generation.rag.prompt_builder import build_system_prompt, build_user_message
+from app.generation.rag.prompt_builder import build_estimate_prompts
 from app.generation.rag.query_reformulator import compose_search_text, reformulate_query
 from app.generation.rag.retrieval.pipeline import retrieve
 from app.generation.rag.schemas import ClientSector, Estimate, EstimationQuery
@@ -105,14 +105,16 @@ async def generate_estimate(
 
     settings = get_settings()
     service = llm_service or get_llm_service()
-    user_message = build_user_message(context_block, structured_query)
+    system_prompt, user_message = build_estimate_prompts(
+        context_block, structured_query
+    )
     if feedback:
         user_message += f"\n\n<correction>\n{feedback}\n</correction>"
 
     try:
         result = await asyncio.to_thread(
             service.generate,
-            build_system_prompt(),
+            system_prompt,
             user_message,
             model_override=settings.rag_generation_model,
         )

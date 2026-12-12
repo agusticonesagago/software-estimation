@@ -172,3 +172,112 @@ def render_critic_prompt(
             f"Missing critic template for version {version}: {exc.name}"
         ) from exc
     return system, user
+
+
+def _jinja_env(use_case: str, version: str) -> Environment:
+    """Build a StrictUndefined Jinja environment for a prompt use-case version.
+
+    :arg use_case: Directory under ``app/foundation/prompts/``.
+    :arg version: Version subdirectory (for example ``v1``).
+    :return: Configured Jinja ``Environment``.
+    :raises ValueError: If the version directory does not exist.
+    """
+    version_dir = _PROMPTS_ROOT / use_case / version
+    if not version_dir.is_dir():
+        raise ValueError(f"Unknown {use_case} prompt version: {version}")
+    return Environment(
+        loader=FileSystemLoader(str(version_dir)),
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        autoescape=False,
+    )
+
+
+def render_rag_estimate_prompt(
+    *,
+    context_block: str,
+    structured_query: object,
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render grounded RAG estimate system/user prompts.
+
+    Templates live under ``app/foundation/prompts/rag_estimate/<version>/``.
+
+    :arg context_block: Assembled ``<source>`` XML block from retrieval.
+    :arg structured_query: Reformulated :class:`~app.generation.rag.schemas.EstimationQuery`.
+    :arg version: Template directory name.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If the version or templates are missing.
+    """
+    env = _jinja_env("rag_estimate", version)
+    context = {
+        "context_block": context_block,
+        "structured_query": structured_query,
+    }
+    try:
+        system = env.get_template("system.j2").render(**context).strip()
+        user = env.get_template("user.j2").render(**context).strip()
+    except TemplateNotFound as exc:
+        raise ValueError(
+            f"Missing rag_estimate template for version {version}: {exc.name}"
+        ) from exc
+
+    prompt_hash = hash_rendered_prompt(system, user)
+    _trace.info(
+        "prompt.rendered",
+        prompt_version=f"rag_estimate/{version}",
+        prompt_hash=prompt_hash,
+        system_chars=len(system),
+        user_chars=len(user),
+    )
+    return system, user
+
+
+def render_rag_reformulation_prompt(
+    *,
+    transcript: str,
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render structured query-reformulation prompts.
+
+    :arg transcript: Raw client meeting transcript.
+    :arg version: Template directory under ``rag_reformulation/``.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If the version or templates are missing.
+    """
+    env = _jinja_env("rag_reformulation", version)
+    context = {"transcript": transcript}
+    try:
+        system = env.get_template("system.j2").render(**context).strip()
+        user = env.get_template("user.j2").render(**context).strip()
+    except TemplateNotFound as exc:
+        raise ValueError(
+            f"Missing rag_reformulation template for version {version}: {exc.name}"
+        ) from exc
+    return system, user
+
+
+def render_rag_reformulation_fallback_prompt(
+    *,
+    transcript: str,
+    version: str = "v1",
+) -> tuple[str, str]:
+    """Render the plain-text fallback reformulation prompts.
+
+    :arg transcript: Raw client meeting transcript.
+    :arg version: Template directory under ``rag_reformulation/``.
+    :return: ``(system_prompt, user_prompt)``.
+    :raises ValueError: If the version or templates are missing.
+    """
+    env = _jinja_env("rag_reformulation", version)
+    context = {"transcript": transcript}
+    try:
+        system = env.get_template("fallback_system.j2").render(**context).strip()
+        user = env.get_template("user.j2").render(**context).strip()
+    except TemplateNotFound as exc:
+        raise ValueError(
+            f"Missing rag_reformulation fallback template for version {version}: "
+            f"{exc.name}"
+        ) from exc
+    return system, user

@@ -8,30 +8,15 @@ import structlog
 
 from app.config import get_settings
 from app.foundation.llm.service import LLMService
+from app.foundation.prompts.loader import (
+    render_rag_reformulation_fallback_prompt,
+    render_rag_reformulation_prompt,
+)
 from app.generation.rag.errors import ReformulationError
 from app.generation.rag.json_parse import parse_model_json
 from app.generation.rag.schemas import EstimationQuery
 
 log = structlog.get_logger()
-
-_SYSTEM_PROMPT = (
-    "You are a software-delivery analyst. Extract a structured project brief from "
-    "a raw, messy client meeting transcript. Capture ONLY what the client wants to "
-    "build and the constraints that bound it; ignore small talk, anecdotes and "
-    "digressions. Normalise everything to concise technical English regardless of "
-    "the transcript language. Leave a field empty/unknown when the transcript gives "
-    "no evidence for it — never invent technologies, sectors or regulations.\n"
-    "Respond with a single JSON object matching this schema:\n"
-    '{"function": str, "technologies": [str], "sector": str|null, '
-    '"scale": "small"|"medium"|"large"|"unknown", "country": str|null, '
-    '"regulations": [str], "constraints": [str]}'
-)
-
-_FALLBACK_SYSTEM_PROMPT = (
-    "Rewrite the following client meeting transcript as a single short technical "
-    "search query in English describing the software to build. One sentence, no "
-    "preamble. Reply with plain text only."
-)
 
 
 async def reformulate_query(
@@ -51,12 +36,13 @@ async def reformulate_query(
     settings = get_settings()
     service = llm_service or get_llm_service()
     model_override = settings.reformulation_model
+    system_prompt, user_prompt = render_rag_reformulation_prompt(transcript=transcript)
 
     try:
         result = await asyncio.to_thread(
             service.generate,
-            _SYSTEM_PROMPT,
-            transcript,
+            system_prompt,
+            user_prompt,
             model_override=model_override,
         )
         return parse_model_json(result.estimation, EstimationQuery)
@@ -69,10 +55,13 @@ async def reformulate_query(
         )
 
     try:
+        fallback_system, fallback_user = render_rag_reformulation_fallback_prompt(
+            transcript=transcript
+        )
         result = await asyncio.to_thread(
             service.generate,
-            _FALLBACK_SYSTEM_PROMPT,
-            transcript,
+            fallback_system,
+            fallback_user,
             model_override=model_override,
         )
         rewritten = (result.estimation or "").strip()
